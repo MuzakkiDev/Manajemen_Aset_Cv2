@@ -179,8 +179,8 @@
   function labelCardHtml(item) {
     return '<div class="label-cell">' +
       '<div class="label-qr"></div>' +
-      '<p class="label-kode">' + UI.esc(item.kode_aset) + '</p>' +
       '<p class="label-nama">' + UI.esc(item.nama_aset) + '</p>' +
+      '<p class="label-kode">' + UI.esc(item.kode_aset) + '</p>' +
       '</div>';
   }
 
@@ -233,8 +233,8 @@
         const src = el ? toImageSource(el) : '';
         return '<div class="label-cell">' +
           '<img src="' + src + '" alt="QR ' + UI.esc(item.kode_aset) + '" />' +
-          '<div class="label-kode">' + UI.esc(item.kode_aset) + '</div>' +
           '<div class="label-nama">' + UI.esc(item.nama_aset) + '</div>' +
+          '<div class="label-kode">' + UI.esc(item.kode_aset) + '</div>' +
           '</div>';
       });
       while (cells.length < perPage) cells.push('<div class="label-cell" style="border:none"></div>');
