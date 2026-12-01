@@ -1418,6 +1418,8 @@
     const map = {
       'Sesuai': 'badge-success',
       'Rusak': 'badge-warning',
+      'Dipindahkan': 'badge-info',
+      'Pemusnahan': 'badge-danger',
       'Hilang': 'badge-danger',
       'Salah Lokasi': 'badge-info',
       'Belum Dicek': 'badge-neutral'
@@ -1549,7 +1551,7 @@
     $('#btnOpnameFinish').classList.toggle('hidden', isFinished || !canEdit());
 
     const sesuai = items.filter((i) => i.status_opname === 'Sesuai').length;
-    const masalah = items.filter((i) => i.status_opname === 'Rusak' || i.status_opname === 'Hilang' || i.status_opname === 'Salah Lokasi').length;
+    const masalah = items.filter((i) => ['Rusak', 'Dipindahkan', 'Pemusnahan', 'Salah Lokasi', 'Hilang'].includes(i.status_opname)).length;
     const belum = items.filter((i) => !i.status_opname || i.status_opname === 'Belum Dicek').length;
 
     $('#opStatTotal').textContent = String(items.length);
@@ -1578,7 +1580,8 @@
         ? '<div class="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-slate-200/70 dark:border-white/[0.06]">' +
             '<button type="button" data-op-status="Sesuai" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Sesuai' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Sesuai</button>' +
             '<button type="button" data-op-status="Rusak" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Rusak' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Rusak</button>' +
-            '<button type="button" data-op-status="Hilang" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Hilang' ? 'btn-danger' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Hilang</button>' +
+            '<button type="button" data-op-status="Dipindahkan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Dipindahkan' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Dipindahkan</button>' +
+            '<button type="button" data-op-status="Pemusnahan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Pemusnahan' ? 'btn-danger' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Pemusnahan</button>' +
             '<button type="button" data-op-note="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs ml-auto">Catatan</button>' +
           '</div>'
         : '';
