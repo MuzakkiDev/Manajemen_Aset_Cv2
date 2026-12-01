@@ -10,7 +10,7 @@ const APP_CONFIG = Object.freeze({
    * Diperoleh dari Deploy > Manage deployments > Web app URL.
    */
   API_URL:
-    "https://script.google.com/macros/s/AKfycbytgWQ4PCzqL0QIKne5cu1OGy6aYgpSyu8nnP0ljuy8kDlWfrt4yL_g111wlejm2G_n/exec",
+    "https://script.google.com/macros/s/AKfycbzGcrhuwi-Rwm0et1yXUQBSKZm3YaqEJ36yCFqvxZExr785gmr4cpyClVaGtmelQdzF/exec",
 
   APP_NAME: "Sistem Manajemen Aset",
   TZ: "Asia/Jakarta",
