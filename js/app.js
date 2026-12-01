@@ -1455,8 +1455,15 @@
 
     UI.setLoading(true, 'Menyiapkan label...');
     try {
-      const all = await getAllAssets();
-      const map = new Map(all.map((a) => [a.kode_aset, a]));
+      const wasCached = !!(assetCache && Date.now() - assetCacheAt < 60000);
+      const buildMap = (list) => new Map(
+        list.map((a) => [String(a.kode_aset || '').trim().toUpperCase(), a])
+      );
+      let map = buildMap(await getAllAssets());
+      if (wasCached && valid.some((c) => !map.has(c))) {
+        invalidateCache();
+        map = buildMap(await getAllAssets());
+      }
       const found = [];
       const missing = [];
       valid.forEach((c) => (map.has(c) ? found.push(map.get(c)) : missing.push(c)));
