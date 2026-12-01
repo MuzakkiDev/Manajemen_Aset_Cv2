@@ -668,6 +668,13 @@
     sel.value = current || '';
   }
 
+  function isAllAssetsSelected() {
+    const L = state.list;
+    if (!L.total) return false;
+    const cap = Math.min(L.total, APP_CONFIG.LABEL_MAX);
+    return L.selected.size >= cap || (L.total <= L.items.length && L.items.length > 0 && L.items.every((a) => L.selected.has(a.kode_aset)));
+  }
+
   function syncListControls() {
     const L = state.list;
     $('#searchInput').value = L.q;
@@ -678,6 +685,14 @@
     $('#listSelectBar').classList.toggle('hidden', !L.selectMode);
     $('#btnSelectMode').querySelector('span').textContent = L.selectMode ? 'Selesai memilih' : 'Pilih untuk label';
     $('#selectCount').textContent = L.selected.size;
+    const btnAll = $('#btnSelectAll');
+    if (btnAll) {
+      const lbl = btnAll.querySelector('.btn-label');
+      if (lbl && !btnAll.classList.contains('is-loading')) {
+        lbl.textContent = isAllAssetsSelected() ? 'Batal pilih semua' : 'Pilih semua';
+      }
+      btnAll.disabled = L.total === 0;
+    }
   }
 
   async function loadList() {
@@ -711,6 +726,7 @@
       L.total = d.total;
       L.items = d.items;
 
+      syncListControls();
       renderAssetList();
       $('#listCount').textContent = d.total.toLocaleString('id-ID') + ' aset';
       $('#emptyList').classList.toggle('hidden', d.items.length > 0);
@@ -823,6 +839,59 @@
       if (!L.selectMode) L.selected.clear();
       syncListControls();
       renderAssetList();
+    });
+    $('#btnSelectAll').addEventListener('click', async () => {
+      if (!L.items.length && L.total === 0) return;
+      if (isAllAssetsSelected()) {
+        L.selected.clear();
+        syncListControls();
+        renderAssetList();
+        return;
+      }
+
+      if (L.total <= L.items.length) {
+        L.items.forEach((a) => L.selected.add(a.kode_aset));
+        syncListControls();
+        renderAssetList();
+        return;
+      }
+
+      const btn = $('#btnSelectAll');
+      UI.setBtnLoading(btn, true, 'Memilih...');
+      try {
+        let page = 1;
+        let totalPages = 1;
+        const collected = [];
+        do {
+          const res = await Api.listAssets({
+            q: L.q,
+            kategori: L.kategori,
+            lokasi: L.lokasi,
+            kondisi: L.kondisi,
+            status: L.status,
+            sortBy: L.sortBy,
+            sortDir: L.sortDir,
+            page: page,
+            pageSize: APP_CONFIG.PAGE_SIZE_MAX,
+            includeDeleted: L.includeDeleted
+          });
+          collected.push(...res.data.items);
+          totalPages = res.data.totalPages;
+          page++;
+        } while (page <= totalPages && collected.length < APP_CONFIG.LABEL_MAX);
+
+        collected.slice(0, APP_CONFIG.LABEL_MAX).forEach((a) => L.selected.add(a.kode_aset));
+        if (L.total > APP_CONFIG.LABEL_MAX) {
+          UI.toast('Maksimal ' + APP_CONFIG.LABEL_MAX + ' aset dipilih sekaligus untuk cetak label.', 'warning', 4500);
+        }
+        syncListControls();
+        renderAssetList();
+      } catch (err) {
+        handleError(err);
+      } finally {
+        UI.setBtnLoading(btn, false);
+        syncListControls();
+      }
     });
     $('#btnSelectCancel').addEventListener('click', () => {
       L.selectMode = false;
@@ -1342,11 +1411,29 @@
     $('#labelCount').textContent = text;
   }
 
+  function syncLabelSizeUI() {
+    if (!window.QRTools || typeof QRTools.getPrintConfig !== 'function') return;
+    const cfg = QRTools.getPrintConfig();
+    const spec = QRTools.getPrintSpec();
+    $('#labelSizeInfo').textContent = 'QR ' + spec.qrMm + ' mm · ' + spec.cols + ' kolom · ' + spec.perPage + ' label/A4';
+    $('#labelCustomSizeBox').classList.toggle('hidden', cfg.preset !== 'custom');
+    $('#labelQrMm').value = String(cfg.qrMm || spec.qrMm);
+    $('#labelQrMmNum').value = String(cfg.qrMm || spec.qrMm);
+    $('#labelCols').value = String(cfg.cols || 0);
+    $$('#labelSizePreset [data-size-preset]').forEach((b) => {
+      const active = b.dataset.sizePreset === cfg.preset;
+      b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !min-h-[38px] !px-3 text-xs';
+    });
+  }
+
+  let lastPreviewAssets = null;
+
   function loadLabel() {
     if (state.labelPrefill) {
       $('#labelInput').value = state.labelPrefill.join('\n');
       state.labelPrefill = null;
     }
+    syncLabelSizeUI();
     updateLabelCount();
     UI.icons();
   }
@@ -1388,6 +1475,7 @@
   async function onLabelPreview() {
     const assets = await resolveLabelAssets();
     if (!assets) return;
+    lastPreviewAssets = assets;
     if (!assets.length) {
       $('#labelPreview').innerHTML = '';
       return;
@@ -1937,6 +2025,28 @@
     $('#labelInput').addEventListener('input', updateLabelCount);
     $('#btnLabelGenerate').addEventListener('click', onLabelPreview);
     $('#btnLabelPrint').addEventListener('click', onLabelPrint);
+    const updateLabelPrintCfg = (patch) => {
+      if (!window.QRTools || typeof QRTools.setPrintConfig !== 'function') return;
+      QRTools.setPrintConfig(patch);
+      syncLabelSizeUI();
+      if (lastPreviewAssets && lastPreviewAssets.length && $('#labelPreview').children.length) {
+        QRTools.renderLabelSheet($('#labelPreview'), lastPreviewAssets);
+      }
+    };
+    $('#labelSizePreset').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-size-preset]');
+      if (!btn) return;
+      updateLabelPrintCfg({ preset: btn.dataset.sizePreset });
+    });
+    $('#labelQrMm').addEventListener('input', (e) => {
+      updateLabelPrintCfg({ preset: 'custom', qrMm: e.target.value });
+    });
+    $('#labelQrMmNum').addEventListener('change', (e) => {
+      updateLabelPrintCfg({ preset: 'custom', qrMm: e.target.value });
+    });
+    $('#labelCols').addEventListener('change', (e) => {
+      updateLabelPrintCfg({ preset: 'custom', cols: e.target.value });
+    });
 
     // Stock Opname
     $('#btnHomeOpname').addEventListener('click', () => go('opname'));

@@ -649,7 +649,7 @@ html.dark .skeleton {
 
   .print-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(var(--print-cols, 3), 1fr);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -660,19 +660,23 @@ html.dark .skeleton {
     align-items: center;
     justify-content: center;
     gap: 2mm;
-    height: 68mm;
-    padding: 4mm;
+    height: var(--label-height, 68mm);
+    padding: var(--label-pad, 4mm);
     border: 0.2mm dashed #9ca3af;
     break-inside: avoid;
     text-align: center;
     color: #000000;
     background: #ffffff;
+    overflow: hidden;
   }
   .label-cell img,
   .label-cell svg,
-  .label-cell canvas { width: 40mm !important; height: 40mm !important; }
-  .label-cell .label-kode { font-family: monospace; font-size: 11pt; font-weight: 700; }
-  .label-cell .label-nama { font-size: 8pt; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label-cell canvas {
+    width: var(--qr-size, 40mm) !important;
+    height: var(--qr-size, 40mm) !important;
+  }
+  .label-cell .label-kode { font-family: monospace; font-size: var(--kode-fs, 11pt); font-weight: 700; }
+  .label-cell .label-nama { font-size: var(--nama-fs, 8pt); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .label-cell {
