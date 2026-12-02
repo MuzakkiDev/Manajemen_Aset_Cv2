@@ -1917,6 +1917,7 @@
     } catch (err) {
       // Fallback otomatis jika Code.gs di Apps Script belum ditambah action saveOpnameBatch
       if (err && (err.code === 'NOT_FOUND' || /tidak dikenal/i.test(err.message || ''))) {
+        UI.toast('Apps Script belum versi terbaru (batch belum aktif), menyimpan satu per satu...', 'warning', 5000);
         await flushOpnameSequential(entries);
         if (finish) {
           const fin = await Api.finishOpname(s.id);
