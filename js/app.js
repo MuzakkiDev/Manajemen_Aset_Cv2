@@ -191,6 +191,7 @@
       sessions: [],
       current: null,
       items: [],
+      drafts: {},
       filter: ''
     },
     form: { mode: 'new', kode: null, asset: null, prefill: null, dirty: false },
@@ -410,12 +411,21 @@
 
   function normalizeKode(raw) {
     let s = String(raw || '').trim();
-    try {
-      const k = new URL(s).searchParams.get('kode');
-      if (k) s = k;
-    } catch (_) { /* bukan URL, lanjut */ }
-    s = s.toUpperCase();
+    const hashMatch = s.match(/#\/asset\/([^/?#\s]+)/i);
+    if (hashMatch) {
+      try { s = decodeURIComponent(hashMatch[1]); } catch (_) { s = hashMatch[1]; }
+    } else {
+      try {
+        const k = new URL(s).searchParams.get('kode');
+        if (k) s = k;
+      } catch (_) { /* bukan URL, lanjut */ }
+    }
+    s = s.trim().toUpperCase();
     return APP_CONFIG.KODE_PATTERN.test(s) ? s : '';
+  }
+
+  function sameKode(a, b) {
+    return String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
   }
 
   function conditionBadge(k) {
@@ -1612,6 +1622,28 @@
     }
   }
 
+  function opnameDraftKey(id) {
+    return 'aset_opname_draft_' + id;
+  }
+
+  function loadOpnameDrafts(id) {
+    try {
+      const raw = localStorage.getItem(opnameDraftKey(id));
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveOpnameDrafts(id, drafts) {
+    try {
+      const keys = Object.keys(drafts || {});
+      if (!keys.length) localStorage.removeItem(opnameDraftKey(id));
+      else localStorage.setItem(opnameDraftKey(id), JSON.stringify(drafts));
+    } catch (_) {}
+  }
+
   async function openOpnameSession(id) {
     $('#opnameSessionsPanel').classList.add('hidden');
     $('#opnameDetailPanel').classList.remove('hidden');
@@ -1620,7 +1652,29 @@
     try {
       const res = await Api.getOpname(id);
       state.opname.current = res.data.session;
-      state.opname.items = Array.isArray(res.data.items) ? res.data.items : [];
+      const items = Array.isArray(res.data.items) ? res.data.items : [];
+      const drafts = state.opname.current.status === 'Selesai' ? {} : loadOpnameDrafts(id);
+      state.opname.drafts = drafts;
+      Object.keys(drafts).forEach((k) => {
+        const d = drafts[k];
+        const idx = items.findIndex((i) => sameKode(i.kode_aset, d.kode_aset));
+        if (idx >= 0) {
+          items[idx] = Object.assign({}, items[idx], {
+            status_opname: d.status_opname,
+            catatan: d.catatan,
+            lokasi_sistem: d.lokasiBaru || items[idx].lokasi_sistem
+          });
+        } else {
+          items.unshift({
+            kode_aset: d.kode_aset,
+            nama_aset: d.nama_aset || '',
+            lokasi_sistem: d.lokasiBaru || '-',
+            status_opname: d.status_opname,
+            catatan: d.catatan || ''
+          });
+        }
+      });
+      state.opname.items = items;
       renderOpnameDetail();
     } catch (err) {
       handleError(err);
@@ -1644,6 +1698,13 @@
 
     $('#opnameActionBar').classList.toggle('hidden', isFinished || !canEdit());
     $('#btnOpnameFinish').classList.toggle('hidden', isFinished || !canEdit());
+    const draftCount = Object.keys(state.opname.drafts || {}).length;
+    const btnSave = $('#btnOpnameSave');
+    if (btnSave) {
+      btnSave.classList.toggle('hidden', isFinished || !canEdit() || draftCount === 0);
+      const lbl = btnSave.querySelector('.btn-label');
+      if (lbl) lbl.textContent = 'Simpan (' + draftCount + ')';
+    }
 
     const sesuai = items.filter((i) => i.status_opname === 'Sesuai').length;
     const masalah = items.filter((i) => ['Rusak', 'Dipindahkan', 'Pemusnahan', 'Salah Lokasi', 'Hilang'].includes(i.status_opname)).length;
@@ -1691,7 +1752,9 @@
           '</div>' +
           '<div class="text-right shrink-0">' +
             opnameStatusBadge(st) +
-            (item.checked_at ? '<p class="text-[11px] text-slate-400 mt-1">' + esc(formatDateTime(item.checked_at)) + '</p>' : '') +
+            (state.opname.drafts[String(item.kode_aset || '').trim().toUpperCase()]
+              ? '<span class="block text-[10px] font-semibold text-amber-600 dark:text-amber-400 mt-1">Belum disimpan</span>'
+              : (item.checked_at ? '<p class="text-[11px] text-slate-400 mt-1">' + esc(formatDateTime(item.checked_at)) + '</p>' : '')) +
           '</div>' +
         '</div>' +
         controls +
@@ -1700,32 +1763,154 @@
     UI.icons();
   }
 
-  async function saveOpnameStatus(kode, statusOpname, catatan) {
-    const s = state.opname.current;
-    if (!s || s.status === 'Selesai') return;
+  async function syncAssetFromOpname(kode, statusOpname, extra) {
     try {
-      const res = await Api.saveOpnameItem({
-        opname_id: s.id,
-        kode_aset: kode,
-        status_opname: statusOpname,
-        catatan: catatan
-      });
-      const updated = res.data;
-      const idx = state.opname.items.findIndex((i) => i.kode_aset === kode);
-      if (idx >= 0) {
-        state.opname.items[idx] = updated;
-      } else if (updated) {
-        state.opname.items.unshift(updated);
+      const res = await Api.getAsset(kode);
+      const a = res.data && res.data.asset;
+      if (!a) return false;
+      const patch = {};
+      if (statusOpname === 'Sesuai') {
+        if (a.kondisi !== 'Baik') patch.kondisi = 'Baik';
+      } else if (statusOpname === 'Rusak') {
+        if (a.kondisi !== 'Rusak Berat') patch.kondisi = 'Rusak Ringan';
+      } else if (statusOpname === 'Dipindahkan' && extra && extra.lokasiBaru) {
+        patch.lokasi = extra.lokasiBaru;
+      } else if (statusOpname === 'Pemusnahan') {
+        patch.status = 'Dihapusbukukan';
+        patch.kondisi = 'Rusak Berat';
       }
-      renderOpnameDetail();
-      UI.toast(kode + ' ditandai ' + statusOpname + '.', 'success', 2000);
-    } catch (err) {
-      handleError(err);
+
+      if (!Object.keys(patch).length) return true;
+
+      const toDateInput = (v) => {
+        if (!v) return '';
+        const s = String(v).trim();
+        if (isDateStr(s)) return s;
+        const d = new Date(s);
+        return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: APP_CONFIG.TZ });
+      };
+
+      const payload = Object.assign({
+        kode_aset: a.kode_aset,
+        nama_aset: a.nama_aset || '',
+        kategori: a.kategori || '',
+        merek: a.merek || '',
+        model: a.model || '',
+        serial_number: a.serial_number || '',
+        lokasi: a.lokasi || '',
+        penanggung_jawab: a.penanggung_jawab || '',
+        tanggal_perolehan: toDateInput(a.tanggal_perolehan),
+        harga_perolehan: a.harga_perolehan === undefined || a.harga_perolehan === null ? '' : String(a.harga_perolehan).replace(/\D/g, ''),
+        kondisi: a.kondisi || '',
+        status: a.status || '',
+        garansi_sampai: toDateInput(a.garansi_sampai),
+        keterangan: a.keterangan || '',
+        updated_at: a.updated_at || ''
+      }, patch);
+
+      await Api.updateAsset(payload);
+      invalidateCache();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
+  function stageOpnameStatus(kode, statusOpname, catatan, extra) {
+    const s = state.opname.current;
+    if (!s || s.status === 'Selesai') return;
+    const upper = String(kode || '').trim().toUpperCase();
+    const cleanCatatan = catatan || '';
+    const idx = state.opname.items.findIndex((i) => sameKode(i.kode_aset, kode));
+    const existing = idx >= 0 ? state.opname.items[idx] : null;
+    const realKode = existing ? existing.kode_aset : kode;
+
+    state.opname.drafts[upper] = {
+      kode_aset: realKode,
+      nama_aset: existing ? (existing.nama_aset || '') : '',
+      status_opname: statusOpname,
+      catatan: cleanCatatan,
+      lokasiBaru: extra && extra.lokasiBaru ? extra.lokasiBaru : ''
+    };
+    saveOpnameDrafts(s.id, state.opname.drafts);
+
+    if (idx >= 0) {
+      state.opname.items[idx] = Object.assign({}, existing, {
+        status_opname: statusOpname,
+        catatan: cleanCatatan,
+        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : existing.lokasi_sistem
+      });
+    } else {
+      state.opname.items.unshift({
+        kode_aset: realKode,
+        nama_aset: '(Temuan baru)',
+        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : '-',
+        status_opname: statusOpname,
+        catatan: cleanCatatan
+      });
+    }
+    renderOpnameDetail();
+  }
+
+  async function flushOpnameDrafts() {
+    const s = state.opname.current;
+    if (!s) return;
+    const entries = Object.entries(state.opname.drafts || {});
+    if (!entries.length) return;
+
+    for (let i = 0; i < entries.length; i++) {
+      const [key, d] = entries[i];
+      $('#loadingText').textContent = 'Menyimpan ke database (' + (i + 1) + '/' + entries.length + ')...';
+      const res = await Api.saveOpnameItem({
+        opname_id: s.id,
+        kode_aset: d.kode_aset,
+        status_opname: d.status_opname,
+        catatan: d.catatan
+      });
+      const updated = res.data || {};
+      const synced = await syncAssetFromOpname(d.kode_aset, d.status_opname, { lokasiBaru: d.lokasiBaru });
+      if (synced && d.lokasiBaru) updated.lokasi_sistem = d.lokasiBaru;
+
+      const idx = state.opname.items.findIndex((item) => sameKode(item.kode_aset, d.kode_aset));
+      if (idx >= 0) state.opname.items[idx] = updated;
+      else if (res.data) state.opname.items.unshift(updated);
+
+      delete state.opname.drafts[key];
+      saveOpnameDrafts(s.id, state.opname.drafts);
+    }
+  }
+
+  async function onSaveOpnameDrafts() {
+    const entries = Object.keys(state.opname.drafts || {});
+    if (!entries.length) return;
+    UI.setLoading(true, 'Menyimpan ke database...');
+    try {
+      await flushOpnameDrafts();
+      renderOpnameDetail();
+      UI.toast('Semua pilihan opname disimpan ke database.', 'success');
+    } catch (err) {
+      handleError(err);
+      renderOpnameDetail();
+    } finally {
+      UI.setLoading(false);
+    }
+  }
+
+  let pendingMoveItem = null;
+
+  function openOpnameMoveModal(item) {
+    pendingMoveItem = item;
+    const m = state.master || {};
+    fillSelect($('#opnameMoveLokasi'), m.lokasi || [], 'Pilih lokasi baru...', item.lokasi_sistem || '');
+    $('#opnameMoveAssetInfo').textContent = item.kode_aset + ' · ' + (item.nama_aset || '') + ' (lokasi saat ini: ' + (item.lokasi_sistem || '-') + ')';
+    $('#opnameMoveCustomLokasi').value = '';
+    $('#opnameMoveNote').value = '';
+    UI.openModal('opnameMoveModal');
+    $('#opnameMoveLokasi').focus();
+  }
+
   async function handleOpnameScan(rawText) {
-    const kode = extractAssetCode(rawText);
+    const kode = normalizeKode(rawText);
     if (!kode) {
       UI.toast('Format kode aset tidak valid.', 'error');
       return;
@@ -1734,32 +1919,43 @@
 
     const s = state.opname.current;
     if (!s) return;
-    const item = state.opname.items.find((i) => i.kode_aset === kode);
+    const item = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
     if (item) {
-      await saveOpnameStatus(kode, 'Sesuai', item.catatan || '');
+      stageOpnameStatus(item.kode_aset, 'Sesuai', item.catatan || '');
+      UI.toast(item.kode_aset + ' ditandai Sesuai.', 'success', 1500);
     } else {
-      // Aset tidak ada dalam daftar lokasi target sesi ini -> cek di server apakah salah lokasi
-      await saveOpnameStatus(kode, 'Salah Lokasi', 'Ditemukan saat opname ' + (s.lokasi || 'lokasi ini'));
+      stageOpnameStatus(kode, 'Salah Lokasi', 'Ditemukan saat opname ' + (s.lokasi || 'lokasi ini'));
+      UI.toast(kode + ' ditandai Salah Lokasi.', 'warning', 1800);
     }
   }
 
   async function onFinishOpname() {
     const s = state.opname.current;
     if (!s) return;
+    const draftCount = Object.keys(state.opname.drafts || {}).length;
+    const hasDestroy = state.opname.items.some((i) => i.status_opname === 'Pemusnahan');
     const ok = await UI.confirmDialog({
       title: 'Selesaikan Stock Opname?',
-      message: 'Setelah diselesaikan, hasil audit tidak dapat diubah lagi.',
-      okText: 'Selesaikan'
+      message: (draftCount > 0 ? draftCount + ' pilihan baru akan diproses dan disimpan ke database. ' : '') +
+        (hasDestroy ? 'Aset bertanda Pemusnahan akan diubah menjadi Dihapusbukukan. ' : '') +
+        'Setelah diselesaikan, hasil audit tidak dapat diubah lagi.',
+      okText: 'Proses & Selesaikan',
+      danger: hasDestroy
     });
     if (!ok) return;
-    UI.setLoading(true, 'Menyelesaikan sesi opname...');
+    UI.setLoading(true, draftCount > 0 ? 'Menyimpan ke database...' : 'Menyelesaikan sesi opname...');
     try {
+      await flushOpnameDrafts();
+      $('#loadingText').textContent = 'Menyelesaikan sesi opname...';
       const res = await Api.finishOpname(s.id);
       state.opname.current = res.data;
+      state.opname.drafts = {};
+      saveOpnameDrafts(s.id, {});
       renderOpnameDetail();
-      UI.toast('Stock Opname selesai dan tersimpan di Sheets.', 'success');
+      UI.toast('Stock Opname selesai dan semua data tersimpan di database.', 'success');
     } catch (err) {
       handleError(err);
+      renderOpnameDetail();
     } finally {
       UI.setLoading(false);
     }
@@ -2070,6 +2266,7 @@
       if (card) go('opname/' + encodeURIComponent(card.dataset.opnameId));
     });
     $('#btnOpnameBack').addEventListener('click', () => go('opname'));
+    $('#btnOpnameSave').addEventListener('click', onSaveOpnameDrafts);
     $('#btnOpnameFinish').addEventListener('click', onFinishOpname);
     $('#btnOpnameExport').addEventListener('click', exportOpnameCsv);
     $('#btnOpnameScan').addEventListener('click', () => {
@@ -2094,19 +2291,48 @@
       const stBtn = e.target.closest('[data-op-status]');
       if (stBtn) {
         const kode = stBtn.dataset.kode;
-        const existing = state.opname.items.find((i) => i.kode_aset === kode);
-        saveOpnameStatus(kode, stBtn.dataset.opStatus, existing ? existing.catatan : '');
+        const nextStatus = stBtn.dataset.opStatus;
+        const existing = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
+        if (nextStatus === 'Dipindahkan') {
+          openOpnameMoveModal(existing || { kode_aset: kode, nama_aset: '', lokasi_sistem: '-' });
+          return;
+        }
+        stageOpnameStatus(kode, nextStatus, existing ? existing.catatan : '');
         return;
       }
       const noteBtn = e.target.closest('[data-op-note]');
       if (noteBtn) {
         const kode = noteBtn.dataset.opNote;
-        const existing = state.opname.items.find((i) => i.kode_aset === kode);
+        const existing = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
         const note = prompt('Catatan untuk ' + kode + ':', existing ? (existing.catatan || '') : '');
         if (note !== null) {
-          saveOpnameStatus(kode, existing ? (existing.status_opname || 'Sesuai') : 'Sesuai', note.trim());
+          stageOpnameStatus(kode, existing ? (existing.status_opname || 'Sesuai') : 'Sesuai', note.trim());
         }
       }
+    });
+    const closeMoveModal = () => {
+      pendingMoveItem = null;
+      UI.closeModal('opnameMoveModal');
+    };
+    $('#btnOpnameMoveClose').addEventListener('click', closeMoveModal);
+    $('#btnOpnameMoveCancel').addEventListener('click', closeMoveModal);
+    $('#formOpnameMove').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!pendingMoveItem) return;
+      const customLoc = $('#opnameMoveCustomLokasi').value.trim();
+      const selLoc = $('#opnameMoveLokasi').value.trim();
+      const lokasiBaru = customLoc || selLoc;
+      if (!lokasiBaru) {
+        UI.toast('Pilih atau ketik lokasi baru.', 'warning');
+        $('#opnameMoveLokasi').focus();
+        return;
+      }
+      if (customLoc) saveCustomLocation(customLoc);
+      const noteText = $('#opnameMoveNote').value.trim();
+      const catatan = 'Dipindahkan ke ' + lokasiBaru + (noteText ? ' · ' + noteText : '');
+      const kode = pendingMoveItem.kode_aset;
+      closeMoveModal();
+      stageOpnameStatus(kode, 'Dipindahkan', catatan, { lokasiBaru: lokasiBaru });
     });
 
     // Akun

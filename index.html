@@ -1170,7 +1170,7 @@
                   ></p>
                 </div>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <button
                   id="btnOpnameExport"
                   type="button"
@@ -1178,6 +1178,14 @@
                 >
                   <i data-lucide="download" class="w-4 h-4"></i>
                   <span>Ekspor CSV</span>
+                </button>
+                <button
+                  id="btnOpnameSave"
+                  type="button"
+                  class="hidden btn-secondary !min-h-[38px] !px-3 text-xs"
+                >
+                  <i data-lucide="save" class="w-4 h-4"></i>
+                  <span class="btn-label">Simpan</span>
                 </button>
                 <button
                   id="btnOpnameFinish"
@@ -1681,6 +1689,62 @@
             >
               <span class="btn-label">Unggah</span>
             </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Pindah Lokasi (Stock Opname) -->
+      <div
+        id="opnameMoveModal"
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="opnameMoveTitle"
+      >
+        <div class="modal-panel">
+          <div class="flex items-center justify-between mb-3">
+            <h3 id="opnameMoveTitle" class="text-lg font-bold">Pindahkan lokasi aset</h3>
+            <button
+              id="btnOpnameMoveClose"
+              type="button"
+              class="icon-btn"
+              aria-label="Tutup"
+            >
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <p id="opnameMoveAssetInfo" class="text-sm text-slate-500 dark:text-slate-400 mb-4"></p>
+          <form id="formOpnameMove" novalidate class="space-y-4">
+            <div>
+              <label for="opnameMoveLokasi" class="label">Lokasi baru <span class="req">*</span></label>
+              <select id="opnameMoveLokasi" class="input"></select>
+            </div>
+            <div>
+              <label for="opnameMoveCustomLokasi" class="label">Atau ketik lokasi baru (opsional)</label>
+              <input
+                id="opnameMoveCustomLokasi"
+                type="text"
+                maxlength="80"
+                placeholder="Isi jika lokasi belum ada di daftar"
+                class="input"
+              />
+            </div>
+            <div>
+              <label for="opnameMoveNote" class="label">Catatan</label>
+              <input
+                id="opnameMoveNote"
+                type="text"
+                maxlength="120"
+                placeholder="Contoh: Dipindah ke ruang rapat lt.2"
+                class="input"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button id="btnOpnameMoveCancel" type="button" class="btn-secondary">Batal</button>
+              <button id="btnOpnameMoveSave" type="submit" class="btn-primary">
+                <span class="btn-label">Simpan &amp; pindahkan</span>
+              </button>
+            </div>
           </form>
         </div>
       </div>
