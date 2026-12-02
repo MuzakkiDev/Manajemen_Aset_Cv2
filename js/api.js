@@ -134,6 +134,7 @@ const Api = (() => {
     createOpname: (data) => call('createOpname', data),
     getOpname: (id) => call('getOpname', { id: id }),
     saveOpnameItem: (data) => call('saveOpnameItem', data),
+    saveOpnameBatch: (data) => call('saveOpnameBatch', data, 60000),
     finishOpname: (id) => call('finishOpname', { id: id })
   };
 })();

@@ -1852,12 +1852,8 @@
     renderOpnameDetail();
   }
 
-  async function flushOpnameDrafts() {
+  async function flushOpnameSequential(entries) {
     const s = state.opname.current;
-    if (!s) return;
-    const entries = Object.entries(state.opname.drafts || {});
-    if (!entries.length) return;
-
     for (let i = 0; i < entries.length; i++) {
       const [key, d] = entries[i];
       $('#loadingText').textContent = 'Menyimpan ke database (' + (i + 1) + '/' + entries.length + ')...';
@@ -1877,6 +1873,58 @@
 
       delete state.opname.drafts[key];
       saveOpnameDrafts(s.id, state.opname.drafts);
+    }
+  }
+
+  async function flushOpnameDrafts(opts) {
+    const s = state.opname.current;
+    if (!s) return null;
+    const finish = !!(opts && opts.finish);
+    const entries = Object.entries(state.opname.drafts || {});
+    if (!entries.length) {
+      if (finish) {
+        const res = await Api.finishOpname(s.id);
+        return res.data;
+      }
+      return null;
+    }
+
+    const batchPayload = entries.map(([, d]) => ({
+      kode_aset: d.kode_aset,
+      status_opname: d.status_opname,
+      catatan: d.catatan || '',
+      lokasi_baru: d.lokasiBaru || ''
+    }));
+
+    try {
+      $('#loadingText').textContent = 'Menyimpan ' + entries.length + ' data sekaligus...';
+      const res = await Api.saveOpnameBatch({
+        opname_id: s.id,
+        items: batchPayload,
+        finish: finish
+      });
+      const data = res.data || {};
+      const updatedItems = Array.isArray(data.items) ? data.items : [];
+      updatedItems.forEach((updated) => {
+        const idx = state.opname.items.findIndex((item) => sameKode(item.kode_aset, updated.kode_aset));
+        if (idx >= 0) state.opname.items[idx] = updated;
+        else state.opname.items.unshift(updated);
+      });
+      state.opname.drafts = {};
+      saveOpnameDrafts(s.id, {});
+      invalidateCache();
+      return data.session || null;
+    } catch (err) {
+      // Fallback otomatis jika Code.gs di Apps Script belum ditambah action saveOpnameBatch
+      if (err && (err.code === 'NOT_FOUND' || /tidak dikenal/i.test(err.message || ''))) {
+        await flushOpnameSequential(entries);
+        if (finish) {
+          const fin = await Api.finishOpname(s.id);
+          return fin.data;
+        }
+        return null;
+      }
+      throw err;
     }
   }
 
@@ -1945,10 +1993,9 @@
     if (!ok) return;
     UI.setLoading(true, draftCount > 0 ? 'Menyimpan ke database...' : 'Menyelesaikan sesi opname...');
     try {
-      await flushOpnameDrafts();
-      $('#loadingText').textContent = 'Menyelesaikan sesi opname...';
-      const res = await Api.finishOpname(s.id);
-      state.opname.current = res.data;
+      const updatedSession = await flushOpnameDrafts({ finish: true });
+      if (updatedSession) state.opname.current = updatedSession;
+      else state.opname.current.status = 'Selesai';
       state.opname.drafts = {};
       saveOpnameDrafts(s.id, {});
       renderOpnameDetail();
