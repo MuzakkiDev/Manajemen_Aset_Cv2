@@ -24,8 +24,10 @@ const APP_CONFIG = Object.freeze({
   UPLOAD_TIMEOUT_MS: 120000,
 
   UPLOAD_MAX_BYTES: 10 * 1024 * 1024,
+  RAW_IMG_MAX_BYTES: 50 * 1024 * 1024,
   IMG_MAX_SIDE: 1280,
   IMG_QUALITY: 0.7,
+  IMG_TARGET_BYTES: 300 * 1024,
   ALLOWED_MIME: Object.freeze([
     "image/jpeg",
     "image/png",

@@ -85,10 +85,7 @@
     });
   }
 
-  /** Mengembalikan Blob gambar yang sudah dikecilkan. Format keluaran JPEG (kecuali PNG transparan tetap PNG). */
-  async function compressImage(file) {
-    const img = await loadImage(file);
-    const maxSide = C.IMG_MAX_SIDE;
+  function encodeCanvas(img, maxSide, quality) {
     const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * scale));
     const h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -102,20 +99,64 @@
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
 
-    const blob = await new Promise((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', C.IMG_QUALITY);
+    return new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
     });
-    if (!blob) throw new Error('encode');
-    return blob;
+  }
+
+  /**
+   * Auto-compress gambar secara adaptif agar ukurannya ringan (~<= 300 KB)
+   * namun tetap tajam dibaca saat diunggah ke Google Drive.
+   */
+  async function compressImage(file) {
+    const img = await loadImage(file);
+    const maxSide = C.IMG_MAX_SIDE || 1280;
+    const targetBytes = C.IMG_TARGET_BYTES || 300 * 1024;
+    const baseQ = C.IMG_QUALITY || 0.7;
+
+    const attempts = [
+      { side: maxSide, q: baseQ },
+      { side: maxSide, q: 0.55 },
+      { side: Math.min(maxSide, 960), q: 0.48 },
+      { side: Math.min(maxSide, 800), q: 0.42 }
+    ];
+
+    let blob = null;
+    for (let i = 0; i < attempts.length; i++) {
+      blob = await encodeCanvas(img, attempts[i].side, attempts[i].q);
+      if (!blob) throw new Error('encode');
+      if (blob.size <= targetBytes) break;
+    }
+
+    // Jika file asli sudah lebih kecil dari hasil kompresi & dimensinya tidak melebihi batas, pakai file asli
+    if (
+      file.size <= targetBytes &&
+      Math.max(img.naturalWidth, img.naturalHeight) <= maxSide &&
+      blob.size >= file.size
+    ) {
+      return { blob: file, mime: file.type === 'image/jpg' ? 'image/jpeg' : file.type };
+    }
+    return { blob: blob, mime: 'image/jpeg' };
   }
 
   /* ---------- Pemilihan berkas ---------- */
+
+  function detectMime(file) {
+    if (file.type === 'image/jpg') return 'image/jpeg';
+    if (file.type) return file.type;
+    const n = String(file.name || '').toLowerCase();
+    if (/\.jpe?g$/.test(n)) return 'image/jpeg';
+    if (/\.png$/.test(n)) return 'image/png';
+    if (/\.webp$/.test(n)) return 'image/webp';
+    if (/\.pdf$/.test(n)) return 'application/pdf';
+    return '';
+  }
 
   async function handleFile(file, fromCamera) {
     $('#uploadError').classList.add('hidden');
 
     if (!file) return;
-    const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+    const mime = detectMime(file);
     if (C.ALLOWED_MIME.indexOf(mime) === -1) {
       showError('Tipe berkas tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.');
       return;
@@ -124,8 +165,13 @@
       showError('Foto harus berupa gambar (JPG, PNG, atau WEBP).');
       return;
     }
-    if (file.size > C.UPLOAD_MAX_BYTES) {
-      showError('Ukuran berkas maksimal 10 MB.');
+    if (mime === 'application/pdf' && file.size > C.UPLOAD_MAX_BYTES) {
+      showError('Ukuran berkas PDF maksimal 10 MB.');
+      return;
+    }
+    const rawImgMax = C.RAW_IMG_MAX_BYTES || 50 * 1024 * 1024;
+    if (mime !== 'application/pdf' && file.size > rawImgMax) {
+      showError('Ukuran foto mentah maksimal 50 MB.');
       return;
     }
 
@@ -139,12 +185,15 @@
         outBlob = file;
         outMime = 'application/pdf';
       } else {
-        outBlob = await compressImage(file);
-        outMime = 'image/jpeg';
+        $('#uploadPreviewWrap').classList.remove('hidden');
+        $('#uploadFileInfo').textContent = 'Mengompres foto otomatis...';
+        const compressed = await compressImage(file);
+        outBlob = compressed.blob;
+        outMime = compressed.mime;
       }
 
       if (outBlob.size > C.UPLOAD_MAX_BYTES) {
-        showError('Berkas masih terlalu besar setelah diproses. Coba foto dengan resolusi lebih rendah.');
+        showError('Berkas masih terlalu besar setelah dikompres. Coba foto dengan resolusi lebih rendah.');
         return;
       }
 
@@ -164,13 +213,19 @@
         preview.removeAttribute('src');
       }
       $('#uploadPreviewWrap').classList.remove('hidden');
-      const info = (fromCamera ? 'Foto kamera' : file.name) + ' · ' + formatBytes(outBlob.size);
-      $('#uploadFileInfo').textContent = info;
+      const labelName = fromCamera ? 'Foto kamera' : file.name;
       if (outMime === 'application/pdf') {
-        $('#uploadFileInfo').textContent = info + ' (PDF)';
+        $('#uploadFileInfo').textContent = labelName + ' · ' + formatBytes(outBlob.size) + ' (PDF)';
+      } else if (outBlob.size < file.size) {
+        const savedPct = Math.round((1 - outBlob.size / file.size) * 100);
+        $('#uploadFileInfo').textContent =
+          labelName + ' · ' + formatBytes(file.size) + ' → ' + formatBytes(outBlob.size) + ' (dikompres -' + savedPct + '%)';
+      } else {
+        $('#uploadFileInfo').textContent = labelName + ' · ' + formatBytes(outBlob.size);
       }
       btn.disabled = false;
     } catch (err) {
+      $('#uploadPreviewWrap').classList.add('hidden');
       showError('Berkas tidak dapat dibaca. Pastikan berkas tidak rusak lalu coba lagi.');
     } finally {
       state.busy = false;
