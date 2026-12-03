@@ -286,8 +286,9 @@
 
       bar.style.width = '100%';
       text.textContent = 'Berhasil diunggah.';
-      UI.toast(res.message, 'success');
+      UI.toast(res.message || 'Berkas berhasil diunggah.', 'success');
       const cb = state.onDone;
+      state.busy = false;
       close();
       if (typeof cb === 'function') cb(res.data);
     } catch (err) {
