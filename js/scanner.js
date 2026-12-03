@@ -31,8 +31,9 @@
     el.classList.toggle('dark:text-red-400', !!isError);
   }
 
-  function showManualFallback(message) {
+  function showManualFallback(message, allowRetry) {
     $('#formManualKode').classList.remove('hidden');
+    $('#btnScanRetry').classList.toggle('hidden', !allowRetry);
     if (message) setStatus(message, true);
   }
 
@@ -62,6 +63,7 @@
     $('#btnScanSwitch').classList.add('hidden');
     $('#btnScanTorch').classList.add('hidden');
     $('#btnScanTorch').setAttribute('aria-pressed', 'false');
+    $('#btnScanRetry').classList.add('hidden');
   }
 
   async function handleDecoded(text) {
@@ -115,11 +117,15 @@
     } catch (err) {
       state.starting = false;
       await stopCamera();
-      const denied = err && /NotAllowed|Permission|denied/i.test(String(err.name || err.message || err));
-      if (denied) {
-        showManualFallback('Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser, atau masukkan kode manual.');
+      const rawErr = String((err && (err.name || err.message)) || err || '');
+      if (/NotAllowed|Permission|denied/i.test(rawErr)) {
+        showManualFallback('Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser, atau pakai Foto QR / kode manual.', true);
+      } else if (/NotFound|DevicesNotFound/i.test(rawErr)) {
+        showManualFallback('Kamera tidak ditemukan di perangkat ini. Pakai Foto QR atau kode manual.', false);
+      } else if (/NotReadable|TrackStartError/i.test(rawErr)) {
+        showManualFallback('Kamera sedang dipakai aplikasi lain. Tutup aplikasi lain lalu Coba kamera, atau pakai Foto QR.', true);
       } else {
-        showManualFallback('Kamera tidak dapat dibuka. Masukkan kode manual.');
+        showManualFallback('Kamera tidak dapat dibuka (' + (rawErr.slice(0, 40) || 'error') + '). Pakai Foto QR atau kode manual.', true);
       }
       return false;
     }
@@ -169,6 +175,51 @@
     }
   }
 
+  async function startLiveCamera() {
+    $('#formManualKode').classList.add('hidden');
+    $('#btnScanRetry').classList.add('hidden');
+    $('#scanStatus').classList.remove('text-red-600', 'dark:text-red-400');
+    setStatus('Meminta izin kamera...');
+
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!window.isSecureContext && !isLocal) {
+      showManualFallback('Kamera live butuh HTTPS (sekarang dibuka lewat HTTP). Pakai tombol "Foto QR" atau kode manual.', false);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showManualFallback('Browser ini tidak mendukung kamera live. Pakai tombol "Foto QR" atau kode manual.', false);
+      return;
+    }
+
+    const seq = state.openSeq;
+    // Langsung panggil startCamera dulu agar browser HP memunculkan popup izin kamera dalam gesture tap
+    const started = await startCamera(null);
+    if (!started || seq !== state.openSeq) return;
+
+    await loadCameras();
+    if (seq !== state.openSeq) return;
+    $('#btnScanTorch').classList.toggle('hidden', !supportsTorch());
+  }
+
+  async function scanFromFile(file) {
+    if (!file) return;
+    if (typeof Html5Qrcode === 'undefined') {
+      UI.toast('Pemindai belum dimuat. Periksa koneksi.', 'error');
+      return;
+    }
+    setStatus('Membaca QR dari foto...');
+    $('#scanStatus').classList.remove('text-red-600', 'dark:text-red-400');
+    await stopCamera();
+    try {
+      const reader = new Html5Qrcode('qrReader', { verbose: false });
+      const text = await reader.scanFile(file, false);
+      try { reader.clear(); } catch (_) {}
+      await handleDecoded(text);
+    } catch (_) {
+      showManualFallback('QR tidak terbaca pada foto tersebut. Coba foto lebih dekat/jelas atau masukkan kode manual.', true);
+    }
+  }
+
   async function open(opts) {
     const o = opts || {};
     state.mode = o.mode === 'form' ? 'form' : 'lookup';
@@ -182,36 +233,11 @@
     $('#manualKode').classList.remove('is-invalid');
     const errEl = $('#formManualKode [data-err="manualKode"]');
     if (errEl) errEl.textContent = '';
-    $('#scanStatus').classList.remove('text-red-600', 'dark:text-red-400');
-    setStatus('Meminta izin kamera...');
+    $('#inputScanFile').value = '';
     resetButtons();
     UI.openModal('scanModal');
 
-    if (!window.isSecureContext && location.hostname !== 'localhost') {
-      showManualFallback('Kamera hanya bisa dipakai lewat HTTPS. Masukkan kode manual.');
-      return;
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showManualFallback('Browser ini tidak mendukung kamera. Masukkan kode manual.');
-      return;
-    }
-
-    await loadCameras();
-    const seq = state.openSeq;
-
-    // Kamera belakang dipilih default. Jika tersedia daftar kamera, pakai yang berlabel "back".
-    let preferredId = null;
-    const back = state.cameras.findIndex((c) => /back|rear|environment|belakang/i.test(c.label || ''));
-    if (back >= 0) {
-      state.cameraIndex = back;
-      preferredId = state.cameras[back].id;
-    }
-    if (seq !== state.openSeq) return;
-
-    const started = await startCamera(preferredId);
-    if (started) {
-      $('#btnScanTorch').classList.toggle('hidden', !supportsTorch());
-    }
+    await startLiveCamera();
   }
 
   function supportsTorch() {
@@ -253,6 +279,13 @@
     $('#btnScanClose').addEventListener('click', close);
     $('#btnScanSwitch').addEventListener('click', switchCamera);
     $('#btnScanTorch').addEventListener('click', toggleTorch);
+    $('#btnScanRetry').addEventListener('click', startLiveCamera);
+    $('#btnScanFile').addEventListener('click', () => $('#inputScanFile').click());
+    $('#inputScanFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) scanFromFile(f);
+    });
     $('#formManualKode').addEventListener('submit', submitManual);
   }
 

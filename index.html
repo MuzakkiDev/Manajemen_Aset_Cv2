@@ -1488,7 +1488,7 @@
           >
             Arahkan kamera ke QR code
           </p>
-          <div class="flex gap-2 mt-4">
+          <div class="flex flex-wrap gap-2 mt-4">
             <button
               id="btnScanSwitch"
               type="button"
@@ -1505,7 +1505,30 @@
               <i data-lucide="flashlight" class="w-4 h-4"></i
               ><span>Senter</span>
             </button>
+            <button
+              id="btnScanFile"
+              type="button"
+              class="btn-secondary flex-1"
+            >
+              <i data-lucide="camera" class="w-4 h-4"></i
+              ><span>Foto QR</span>
+            </button>
+            <button
+              id="btnScanRetry"
+              type="button"
+              class="btn-secondary flex-1 hidden"
+            >
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i
+              ><span>Coba kamera</span>
+            </button>
           </div>
+          <input
+            id="inputScanFile"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            class="hidden"
+          />
           <!-- Fallback input manual, tampil bila kamera ditolak atau tidak tersedia -->
           <form
             id="formManualKode"
