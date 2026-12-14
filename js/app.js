@@ -1019,6 +1019,8 @@
       dlItem('Penanggung jawab', esc(a.penanggung_jawab || '-')),
       dlItem('Tanggal perolehan', esc(formatDate(a.tanggal_perolehan))),
       dlItem('Harga perolehan', esc(rupiah(a.harga_perolehan))),
+      dlItem('Garansi sampai', esc(d === null ? '-' : formatDate(a.garansi_sampai))),
+      dlItem('Sisa garansi', esc(d === null ? '-' : d < 0 ? 'Sudah habis (' + (-d) + ' hari lalu)' : d === 0 ? 'Berakhir hari ini' : d + ' hari lagi')),
       dlItem('Terakhir diubah', esc(formatDateTime(a.updated_at) + ' · ' + (a.updated_by || '-'))),
       dlItem('Keterangan', esc(a.keterangan || '-'))
     ].join('');
@@ -1119,11 +1121,22 @@
     fillSelect(form.elements.status, m.status || [], 'Pilih status...', asset ? asset.status : '');
   }
 
+  // Server bisa mengirim tanggal sebagai ISO penuh; input[type=date] hanya menerima yyyy-mm-dd.
+  function toDateValue(v) {
+    if (!v) return '';
+    const s = String(v).trim();
+    if (isDateStr(s)) return s;
+    const d = new Date(s.replace(' ', 'T'));
+    return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: APP_CONFIG.TZ });
+  }
+
   function fillFormFromAsset(form, a) {
     ['nama_aset', 'merek', 'model', 'serial_number', 'penanggung_jawab',
      'tanggal_perolehan', 'garansi_sampai', 'keterangan', 'kode_aset'].forEach((n) => {
       form.elements[n].value = a[n] === undefined || a[n] === null ? '' : a[n];
     });
+    form.elements.tanggal_perolehan.value = toDateValue(a.tanggal_perolehan);
+    form.elements.garansi_sampai.value = toDateValue(a.garansi_sampai);
     form.elements.harga_perolehan.value = formatMoney(a.harga_perolehan);
     form.elements.updated_at.value = a.updated_at || '';
     updateKeteranganCount();
