@@ -767,3 +767,35 @@ html.dark .asset-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Form Aset (tambah/edit): tampilan baru ---------- */
+#formAsset { max-width: 860px; margin-inline: auto; }
+#formAsset .card { padding: 0; overflow: hidden; border-radius: 18px; }
+#formAsset .card > .card-title {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 20px; margin: 0;
+  font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em;
+  border-bottom: 1px solid rgba(120, 100, 80, 0.14);
+  background: rgba(159, 18, 57, 0.05);
+}
+#formAsset .card > .card-title::before {
+  content: ""; width: 4px; height: 16px; border-radius: 4px; background: var(--accent-light);
+}
+#formAsset .card > :not(.card-title) { margin: 0; padding: 20px 20px 4px; }
+#formAsset .card > :last-child { padding-bottom: 20px; }
+#formAsset .grid { gap: 18px 20px; }
+#formAsset .label {
+  font-size: 0.75rem; font-weight: 600; color: #786b60; margin-bottom: 6px;
+}
+#formAsset .input {
+  background: #f4efe6; border-color: transparent; border-radius: 10px;
+}
+#formAsset .input:hover { border-color: #d9d0c3; }
+#formAsset .input:focus { background: #fff; border-color: var(--accent); }
+#formAsset .input[readonly] { background: transparent; border: 1px dashed #d9d0c3; }
+html.dark #formAsset .card > .card-title { border-bottom-color: rgba(255,255,255,0.08); background: rgba(225,29,72,0.07); }
+html.dark #formAsset .label { color: #a1a1aa; }
+html.dark #formAsset .input { background: #1d1719; border-color: transparent; }
+html.dark #formAsset .input:hover { border-color: #3a2e32; }
+html.dark #formAsset .input:focus { background: #0f0c0d; border-color: #e11d48; }
+html.dark #formAsset .input[readonly] { background: transparent; border: 1px dashed #3a2e32; }

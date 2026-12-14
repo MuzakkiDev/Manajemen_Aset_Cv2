@@ -74,7 +74,7 @@
       return;
     }
     state.handled = true;
-    try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { }
     const cb = state.onCode;
     await close();
     if (typeof cb === 'function') cb(code);
@@ -118,8 +118,12 @@
       state.starting = false;
       await stopCamera();
       const rawErr = String((err && (err.name || err.message)) || err || '');
+      const inIframe = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
       if (/NotAllowed|Permission|denied/i.test(rawErr)) {
-        showManualFallback('Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser, atau pakai Foto QR / kode manual.', true);
+        const msg = inIframe
+          ? 'Kamera diblokir oleh iframe domain ini (butuh allow="camera" di iframe). Gunakan tombol "Foto QR" atau kode manual.'
+          : 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser, atau pakai Foto QR / kode manual.';
+        showManualFallback(msg, !inIframe);
       } else if (/NotFound|DevicesNotFound/i.test(rawErr)) {
         showManualFallback('Kamera tidak ditemukan di perangkat ini. Pakai Foto QR atau kode manual.', false);
       } else if (/NotReadable|TrackStartError/i.test(rawErr)) {
@@ -213,7 +217,7 @@
     try {
       const reader = new Html5Qrcode('qrReader', { verbose: false });
       const text = await reader.scanFile(file, false);
-      try { reader.clear(); } catch (_) {}
+      try { reader.clear(); } catch (_) { }
       await handleDecoded(text);
     } catch (_) {
       showManualFallback('QR tidak terbaca pada foto tersebut. Coba foto lebih dekat/jelas atau masukkan kode manual.', true);
