@@ -66,7 +66,8 @@
 
   /** Selisih hari dari hari ini ke tanggal yyyy-mm-dd. Null bila kosong/tidak valid. */
   function daysUntil(s) {
-    if (!s || !isDateStr(s)) return null;
+    s = toDateValue(s);
+    if (!s) return null;
     const target = new Date(s + 'T00:00:00');
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1019,7 +1020,7 @@
       dlItem('Penanggung jawab', esc(a.penanggung_jawab || '-')),
       dlItem('Tanggal perolehan', esc(formatDate(a.tanggal_perolehan))),
       dlItem('Harga perolehan', esc(rupiah(a.harga_perolehan))),
-      dlItem('Garansi sampai', esc(d === null ? '-' : formatDate(a.garansi_sampai))),
+      dlItem('Garansi sampai', esc(d === null ? '-' : formatDate(toDateValue(a.garansi_sampai)))),
       dlItem('Sisa garansi', esc(d === null ? '-' : d < 0 ? 'Sudah habis (' + (-d) + ' hari lalu)' : d === 0 ? 'Berakhir hari ini' : d + ' hari lagi')),
       dlItem('Terakhir diubah', esc(formatDateTime(a.updated_at) + ' · ' + (a.updated_by || '-'))),
       dlItem('Keterangan', esc(a.keterangan || '-'))
