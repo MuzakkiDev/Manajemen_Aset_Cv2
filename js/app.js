@@ -648,6 +648,81 @@
     });
   }
 
+  async function openStatModal(kind) {
+    const titleEl = $('#statModalTitle');
+    const subEl = $('#statModalSubtitle');
+    const ul = $('#statModalList');
+    titleEl.textContent = kind === 'rusak' ? 'Aset rusak' : 'Aset masih bergaransi';
+    subEl.textContent = 'Memuat data...';
+    ul.innerHTML = '<li class="skeleton h-14 my-2"></li>';
+    UI.openModal('statDetailModal');
+    UI.icons();
+
+    let items;
+    try {
+      items = await getAllAssets();
+    } catch (err) {
+      UI.closeModal('statDetailModal');
+      handleError(err);
+      return;
+    }
+
+    ul.innerHTML = '';
+    if (kind === 'rusak') {
+      const rows = items
+        .filter((a) => a.kondisi === 'Rusak Berat' || a.kondisi === 'Rusak Ringan')
+        .sort((a, b) => (a.kondisi === b.kondisi ? String(a.nama_aset).localeCompare(String(b.nama_aset)) : a.kondisi === 'Rusak Berat' ? -1 : 1));
+      const berat = rows.filter((a) => a.kondisi === 'Rusak Berat').length;
+      const ringan = rows.length - berat;
+      subEl.textContent = rows.length
+        ? rows.length + ' aset (' + berat + ' rusak berat · ' + ringan + ' rusak ringan)'
+        : 'Semua aset dalam kondisi baik';
+      if (!rows.length) {
+        ul.innerHTML = '<li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">Tidak ada aset dengan kondisi rusak saat ini.</li>';
+        return;
+      }
+      rows.forEach((a) => {
+        const tone = a.kondisi === 'Rusak Berat' ? 'danger' : 'warning';
+        const li = document.createElement('li');
+        li.innerHTML =
+          '<button type="button" data-kode="' + esc(a.kode_aset) + '" class="w-full text-left py-3 px-1.5 flex items-center justify-between gap-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
+            '<span class="min-w-0">' +
+              '<span class="block font-medium truncate">' + esc(a.nama_aset) + '</span>' +
+              '<span class="block text-xs text-slate-500 dark:text-slate-400"><span class="font-mono">' + esc(a.kode_aset) + '</span>' + (a.lokasi ? ' · ' + esc(a.lokasi) : '') + '</span>' +
+            '</span>' +
+            '<span class="badge badge-' + tone + ' shrink-0">' + esc(a.kondisi) + '</span>' +
+          '</button>';
+        ul.appendChild(li);
+      });
+    } else {
+      const rows = items
+        .map((a) => ({ a: a, days: daysUntil(a.garansi_sampai) }))
+        .filter((x) => x.days !== null && x.days >= 0)
+        .sort((x, y) => x.days - y.days);
+      const soon = rows.filter((x) => x.days <= APP_CONFIG.WARRANTY_ALERT_DAYS).length;
+      subEl.textContent = soon + ' berakhir < ' + APP_CONFIG.WARRANTY_ALERT_DAYS + ' hari · ' + rows.length + ' total masih bergaransi';
+      if (!rows.length) {
+        ul.innerHTML = '<li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">Belum ada aset dengan garansi yang masih aktif.</li>';
+        return;
+      }
+      rows.forEach(({ a, days }) => {
+        const tone = days <= APP_CONFIG.WARRANTY_ALERT_DAYS ? 'warning' : 'success';
+        const label = days === 0 ? 'Hari ini' : days + ' hari lagi';
+        const tgl = formatDate(toDateValue(a.garansi_sampai));
+        const li = document.createElement('li');
+        li.innerHTML =
+          '<button type="button" data-kode="' + esc(a.kode_aset) + '" class="w-full text-left py-3 px-1.5 flex items-center justify-between gap-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
+            '<span class="min-w-0">' +
+              '<span class="block font-medium truncate">' + esc(a.nama_aset) + '</span>' +
+              '<span class="block text-xs text-slate-500 dark:text-slate-400"><span class="font-mono">' + esc(a.kode_aset) + '</span>' + (a.lokasi ? ' · ' + esc(a.lokasi) : '') + ' · s.d. ' + esc(tgl) + '</span>' +
+            '</span>' +
+            '<span class="badge badge-' + tone + ' shrink-0">' + esc(label) + '</span>' +
+          '</button>';
+        ul.appendChild(li);
+      });
+    }
+  }
+
   /* ==========================================================
    * 8. DAFTAR ASET
    * ========================================================== */
@@ -2298,6 +2373,15 @@
 
     // Beranda
     $('#btnHomeRefresh').addEventListener('click', () => { invalidateCache(); loadHome(); });
+    $('#cardStatRusak').addEventListener('click', () => openStatModal('rusak'));
+    $('#cardStatGaransi').addEventListener('click', () => openStatModal('garansi'));
+    $('#btnStatModalClose').addEventListener('click', () => UI.closeModal('statDetailModal'));
+    $('#statModalList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-kode]');
+      if (!btn) return;
+      UI.closeModal('statDetailModal');
+      go('asset/' + encodeURIComponent(btn.dataset.kode));
+    });
     $('#alertList').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-kode]');
       if (btn) go('asset/' + encodeURIComponent(btn.dataset.kode));
