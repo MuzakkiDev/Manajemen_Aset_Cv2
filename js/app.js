@@ -2055,11 +2055,84 @@
    * 14. AKUN, GANTI PASSWORD, ADMIN, AUDIT LOG
    * ========================================================== */
 
+  const ROLE_INFO = {
+    Admin: { badge: 'badge-info', desc: 'Akses penuh (kelola aset, pengguna & riwayat)' },
+    Operator: { badge: 'badge-warning', desc: 'Tambah & ubah aset, dokumen, serta stock opname' },
+    Viewer: { badge: 'badge-neutral', desc: 'Hanya dapat melihat data aset' }
+  };
+  const AUDIT_PAGE_SIZE = 10;
+  let accountUsers = [];
+  let auditRows = [];
+  let auditPage = 1;
+
   function loadAccount() {
-    $('#accountInfo').textContent = state.user.nama + ' · ' + state.user.username + ' · ' + state.user.role;
+    const info = ROLE_INFO[state.user.role] || { desc: state.user.role };
+    $('#accountInfo').textContent =
+      state.user.nama + ' · @' + state.user.username + ' · Aktif · ' + state.user.role + ' — ' + info.desc;
     $('#adminSection').classList.toggle('hidden', !isAdmin());
-    if (isAdmin()) loadAudit();
+    if (isAdmin()) {
+      loadUsers();
+      loadAudit();
+    }
     UI.icons();
+  }
+
+  async function loadUsers() {
+    const ul = $('#userList');
+    ul.innerHTML = '<li class="skeleton h-14"></li>';
+    try {
+      const res = await Api.listUsers();
+      accountUsers = Array.isArray(res.data) ? res.data : [];
+      const aktifCount = accountUsers.filter((u) => u.aktif).length;
+      const nonaktifCount = accountUsers.length - aktifCount;
+      $('#userSummary').textContent =
+        accountUsers.length + ' akun · ' + aktifCount + ' aktif · ' + nonaktifCount + ' tidak aktif';
+      renderUsers();
+    } catch (err) {
+      if (err && (err.code === 'NOT_FOUND' || /tidak dikenal/i.test(err.message || ''))) {
+        $('#userSummary').textContent = '';
+        ul.innerHTML =
+          '<li class="text-slate-500 dark:text-slate-400">Perbarui & deploy ulang <code>Code.gs</code> di Google Apps Script (Version: New version) untuk menampilkan daftar pengguna.</li>';
+        return;
+      }
+      ul.innerHTML = '';
+      handleError(err);
+    }
+  }
+
+  function renderUsers() {
+    const ul = $('#userList');
+    const filter = $('#userStatusFilter').value;
+    const rows = accountUsers
+      .filter((u) => (filter === 'aktif' ? u.aktif : filter === 'nonaktif' ? !u.aktif : true))
+      .slice()
+      .sort((a, b) => (a.aktif === b.aktif ? String(a.nama).localeCompare(String(b.nama)) : a.aktif ? -1 : 1));
+
+    ul.innerHTML = '';
+    if (!rows.length) {
+      ul.innerHTML = '<li class="text-slate-500 dark:text-slate-400">Tidak ada pengguna untuk filter ini.</li>';
+      return;
+    }
+
+    rows.forEach((u) => {
+      const info = ROLE_INFO[u.role] || { badge: 'badge-neutral', desc: 'Peran khusus' };
+      const isMe = state.user && String(u.username).toLowerCase() === String(state.user.username).toLowerCase();
+      const li = document.createElement('li');
+      li.className = 'pb-3 border-b border-slate-200 dark:border-slate-800 last:border-0 last:pb-0';
+      li.innerHTML =
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<div class="min-w-0">' +
+            '<span class="font-semibold">' + esc(u.nama) + '</span> ' +
+            '<span class="font-mono text-xs text-slate-500 dark:text-slate-400">@' + esc(u.username) + (isMe ? ' (Anda)' : '') + '</span>' +
+          '</div>' +
+          '<div class="flex items-center gap-1.5 shrink-0">' +
+            '<span class="badge ' + info.badge + '">' + esc(u.role) + '</span>' +
+            '<span class="badge ' + (u.aktif ? 'badge-success' : 'badge-danger') + '">' + (u.aktif ? 'Aktif' : 'Tidak aktif') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Peran: ' + esc(info.desc) + '</p>';
+      ul.appendChild(li);
+    });
   }
 
   async function onChangePassword(e) {
@@ -2115,6 +2188,7 @@
       const res = await Api.createUser(data);
       form.reset();
       UI.toast(res.message, 'success');
+      loadUsers();
     } catch (err) {
       if (err.code === 'DUPLICATE') setFieldError(form, 'username', err.message);
       else if (err.code === 'VALIDATION') setFieldError(form, 'password', err.message);
@@ -2127,10 +2201,14 @@
   async function loadAudit() {
     const kode = $('#auditKode').value.trim().toUpperCase();
     const ul = $('#auditList');
+    $('#auditPagination').classList.add('hidden');
     ul.innerHTML = '<li class="skeleton h-14"></li>';
     try {
-      const res = await Api.listAuditLog({ kode_aset: kode, limit: 100 });
-      renderAudit(res.data || []);
+      // shortcut: paginasi dilakukan di sisi klien dari maks 500 entri terbaru, ubah ke server-side bila log > 1000 baris
+      const res = await Api.listAuditLog({ kode_aset: kode, limit: 500 });
+      auditRows = Array.isArray(res.data) ? res.data : [];
+      auditPage = 1;
+      renderAuditPage();
     } catch (err) {
       ul.innerHTML = '';
       handleError(err);
@@ -2150,14 +2228,24 @@
     return detail || '';
   }
 
-  function renderAudit(rows) {
+  function renderAuditPage() {
     const ol = $('#auditList');
+    const nav = $('#auditPagination');
     ol.innerHTML = '';
-    if (!rows.length) {
+    if (!auditRows.length) {
+      nav.classList.add('hidden');
       ol.innerHTML = '<li class="text-slate-500 dark:text-slate-400">Belum ada riwayat.</li>';
       return;
     }
-    rows.forEach((r) => {
+
+    const totalPages = Math.max(1, Math.ceil(auditRows.length / AUDIT_PAGE_SIZE));
+    if (auditPage > totalPages) auditPage = totalPages;
+    if (auditPage < 1) auditPage = 1;
+
+    const start = (auditPage - 1) * AUDIT_PAGE_SIZE;
+    const pageRows = auditRows.slice(start, start + AUDIT_PAGE_SIZE);
+
+    pageRows.forEach((r) => {
       const li = document.createElement('li');
       li.className = 'pb-3 border-b border-slate-200 dark:border-slate-800 last:border-0';
       li.innerHTML =
@@ -2169,6 +2257,11 @@
         '<p class="text-xs whitespace-pre-wrap break-words mt-1">' + esc(describeAuditDetail(r.aksi, r.detail)) + '</p>';
       ol.appendChild(li);
     });
+
+    nav.classList.toggle('hidden', totalPages <= 1);
+    $('#auditPageInfo').textContent = 'Halaman ' + auditPage + ' dari ' + totalPages;
+    $('#btnAuditPrev').disabled = auditPage <= 1;
+    $('#btnAuditNext').disabled = auditPage >= totalPages;
   }
 
   /* ==========================================================
@@ -2400,7 +2493,18 @@
     // Akun
     $('#formPassword').addEventListener('submit', onChangePassword);
     $('#formCreateUser').addEventListener('submit', onCreateUser);
+    $('#userStatusFilter').addEventListener('change', renderUsers);
     $('#btnAuditLoad').addEventListener('click', loadAudit);
+    $('#auditKode').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); loadAudit(); }
+    });
+    $('#btnAuditPrev').addEventListener('click', () => {
+      if (auditPage > 1) { auditPage--; renderAuditPage(); }
+    });
+    $('#btnAuditNext').addEventListener('click', () => {
+      const totalPages = Math.ceil(auditRows.length / AUDIT_PAGE_SIZE);
+      if (auditPage < totalPages) { auditPage++; renderAuditPage(); }
+    });
 
     // Modal konfirmasi
     $('#btnConfirmOk').addEventListener('click', () => {

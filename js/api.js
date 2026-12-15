@@ -110,6 +110,7 @@ const Api = (() => {
     changePassword: (oldPassword, newPassword) =>
       call('changePassword', { oldPassword: oldPassword, newPassword: newPassword }),
     createUser: (data) => call('createUser', data),
+    listUsers: () => call('listUsers'),
 
     // ----- Master data -----
     getMaster: () => call('getMaster'),

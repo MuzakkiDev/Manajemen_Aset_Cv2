@@ -1328,6 +1328,28 @@
 
           <!-- Khusus Admin -->
           <div id="adminSection" class="hidden space-y-5">
+            <div class="card space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="card-title">Daftar pengguna</h3>
+                  <p
+                    id="userSummary"
+                    class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"
+                  ></p>
+                </div>
+                <select
+                  id="userStatusFilter"
+                  class="input !min-h-[38px] !py-1.5 !w-auto text-sm"
+                  aria-label="Filter status akun"
+                >
+                  <option value="">Semua status</option>
+                  <option value="aktif">Aktif</option>
+                  <option value="nonaktif">Tidak aktif</option>
+                </select>
+              </div>
+              <ul id="userList" class="space-y-2.5 text-sm"></ul>
+            </div>
+
             <form id="formCreateUser" novalidate class="card space-y-4">
               <h3 class="card-title">Tambah pengguna</h3>
               <div class="grid sm:grid-cols-2 gap-4">
@@ -1409,6 +1431,24 @@
                 </div>
               </div>
               <ol id="auditList" class="space-y-3 text-sm"></ol>
+              <nav
+                id="auditPagination"
+                class="hidden flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800"
+                aria-label="Halaman riwayat"
+              >
+                <button id="btnAuditPrev" type="button" class="btn-secondary">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i
+                  ><span>Sebelumnya</span>
+                </button>
+                <p
+                  id="auditPageInfo"
+                  class="text-sm text-slate-500 dark:text-slate-400"
+                ></p>
+                <button id="btnAuditNext" type="button" class="btn-secondary">
+                  <span>Berikutnya</span
+                  ><i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </nav>
             </div>
           </div>
         </section>

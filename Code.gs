@@ -3,7 +3,7 @@
  * Code.gs — Backend Lengkap Sistem Manajemen Aset
  * ============================================================
  * Mencakup:
- * - Autentikasi & Sesi (login, logout, me, changePassword, createUser)
+ * - Autentikasi & Sesi (login, logout, me, changePassword, createUser, listUsers)
  * - Master Data (getMaster)
  * - CRUD Aset (listAssets, getAsset, createAsset, updateAsset, deleteAsset, restoreAsset)
  * - Upload Foto & Dokumen ke Google Drive (uploadFile, deleteDocument)
@@ -75,6 +75,9 @@ function doPost(e) {
       case 'createUser':
         requireAdmin_(user);
         return jsonOk_(handleCreateUser_(user, payload), 'Pengguna berhasil ditambahkan.');
+      case 'listUsers':
+        requireAdmin_(user);
+        return jsonOk_(handleListUsers_());
 
       case 'getMaster':      return jsonOk_(handleGetMaster_());
 
@@ -410,6 +413,22 @@ function handleCreateUser_(user, payload) {
   return { username: username, nama: nama, role: role };
 }
 
+function handleListUsers_() {
+  var rows = sheetToObjects_(usersSheet_());
+  return rows
+    .filter(function (r) { return String(r.username || '').trim() !== ''; })
+    .map(function (r) {
+      var aktif = !(r.aktif === false || String(r.aktif).trim().toUpperCase() === 'FALSE');
+      return {
+        username: String(r.username || '').trim(),
+        nama: String(r.nama || r.username || '').trim(),
+        role: String(r.role || 'Viewer').trim(),
+        aktif: aktif,
+        created_at: r.created_at || ''
+      };
+    });
+}
+
 /* ==================== MASTER DATA ==================== */
 
 function handleGetMaster_() {
@@ -682,7 +701,7 @@ function handleDeleteDocument_(user, payload) {
 function handleListAuditLog_(payload) {
   var p = payload || {};
   var kode = String(p.kode_aset || '').trim().toUpperCase();
-  var limit = Math.min(200, Math.max(1, Number(p.limit || 100)));
+  var limit = Math.min(1000, Math.max(1, Number(p.limit || 200)));
   var rows = sheetToObjects_(auditSheet_());
   if (kode) {
     rows = rows.filter(function (r) { return String(r.kode_aset || '').toUpperCase() === kode; });
