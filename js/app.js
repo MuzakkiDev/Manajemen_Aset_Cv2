@@ -580,7 +580,7 @@
     const rusak = items.filter((a) => a.kondisi === 'Rusak Ringan' || a.kondisi === 'Rusak Berat').length;
     const garansi = items.filter((a) => {
       const d = daysUntil(a.garansi_sampai);
-      return d !== null && d >= 0 && d <= APP_CONFIG.WARRANTY_ALERT_DAYS;
+      return d !== null && d >= 0;
     });
 
     $('#statTotal').textContent = total.toLocaleString('id-ID');
@@ -700,7 +700,9 @@
         .filter((x) => x.days !== null && x.days >= 0)
         .sort((x, y) => x.days - y.days);
       const soon = rows.filter((x) => x.days <= APP_CONFIG.WARRANTY_ALERT_DAYS).length;
-      subEl.textContent = soon + ' berakhir < ' + APP_CONFIG.WARRANTY_ALERT_DAYS + ' hari · ' + rows.length + ' total masih bergaransi';
+      subEl.textContent = rows.length
+        ? rows.length + ' aset bergaransi aktif' + (soon ? ' (' + soon + ' akan habis ≤ ' + APP_CONFIG.WARRANTY_ALERT_DAYS + ' hari)' : '')
+        : 'Tidak ada garansi aktif';
       if (!rows.length) {
         ul.innerHTML = '<li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">Belum ada aset dengan garansi yang masih aktif.</li>';
         return;
