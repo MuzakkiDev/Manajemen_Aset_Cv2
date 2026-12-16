@@ -879,6 +879,96 @@
     renderAssetList();
   }
 
+  function exportWorkbookXlsx(sheets, filename) {
+    if (!window.XLSX || !XLSX.utils) {
+      UI.toast('Library Excel belum dimuat. Periksa koneksi internet lalu muat ulang.', 'error');
+      return false;
+    }
+    const wb = XLSX.utils.book_new();
+    sheets.forEach((s) => {
+      const ws = XLSX.utils.aoa_to_sheet(s.rows);
+      const colWidths = [];
+      s.rows.forEach((row) => {
+        row.forEach((cell, idx) => {
+          const len = String(cell === null || cell === undefined ? '' : cell).length;
+          colWidths[idx] = Math.min(48, Math.max(colWidths[idx] || 10, len + 3));
+        });
+      });
+      ws['!cols'] = colWidths.map((wch) => ({ wch: wch }));
+      XLSX.utils.book_append_sheet(wb, ws, String(s.name || 'Sheet1').slice(0, 31));
+    });
+    XLSX.writeFile(wb, filename);
+    return true;
+  }
+
+  async function exportAssetsExcel() {
+    const L = state.list;
+    const btn = $('#btnExportAssetsExcel');
+    UI.setBtnLoading(btn, true, 'Menyiapkan...');
+    try {
+      let page = 1;
+      let totalPages = 1;
+      const all = [];
+      do {
+        const res = await Api.listAssets({
+          q: L.q,
+          kategori: L.kategori,
+          lokasi: L.lokasi,
+          kondisi: L.kondisi,
+          status: L.status,
+          sortBy: L.sortBy,
+          sortDir: L.sortDir,
+          page: page,
+          pageSize: APP_CONFIG.PAGE_SIZE_MAX,
+          includeDeleted: L.includeDeleted
+        });
+        all.push(...(res.data.items || []));
+        totalPages = res.data.totalPages || 1;
+        page++;
+      } while (page <= totalPages);
+
+      if (!all.length) {
+        UI.toast('Tidak ada data aset untuk diekspor.', 'warning');
+        return;
+      }
+
+      const rows = [[
+        'Kode Aset', 'Nama Aset', 'Kategori', 'Merek', 'Model', 'Serial Number',
+        'Lokasi', 'Penanggung Jawab', 'Tanggal Perolehan', 'Harga Perolehan (Rp)',
+        'Garansi Sampai', 'Kondisi', 'Status', 'Keterangan', 'Terakhir Diubah', 'Diubah Oleh'
+      ]];
+      all.forEach((a) => {
+        rows.push([
+          a.kode_aset || '',
+          a.nama_aset || '',
+          a.kategori || '',
+          a.merek || '',
+          a.model || '',
+          a.serial_number || '',
+          a.lokasi || '',
+          a.penanggung_jawab || '',
+          toDateValue(a.tanggal_perolehan),
+          a.harga_perolehan !== '' && a.harga_perolehan !== undefined && a.harga_perolehan !== null ? Number(a.harga_perolehan) || 0 : '',
+          toDateValue(a.garansi_sampai),
+          a.kondisi || '',
+          a.status || '',
+          a.keterangan || '',
+          formatDateTime(a.updated_at),
+          a.updated_by || ''
+        ]);
+      });
+
+      const stamp = new Date().toLocaleDateString('en-CA', { timeZone: APP_CONFIG.TZ });
+      if (exportWorkbookXlsx([{ name: 'Daftar Aset', rows: rows }], 'Daftar_Aset_' + stamp + '.xlsx')) {
+        UI.toast(all.length + ' aset diekspor ke Excel.', 'success');
+      }
+    } catch (err) {
+      handleError(err);
+    } finally {
+      UI.setBtnLoading(btn, false);
+    }
+  }
+
   function bindListEvents() {
     const L = state.list;
 
@@ -922,6 +1012,7 @@
     $('#btnPrev').addEventListener('click', () => { if (L.page > 1) { L.page--; loadList(); } });
     $('#btnNext').addEventListener('click', () => { if (L.page < L.totalPages) { L.page++; loadList(); } });
 
+    $('#btnExportAssetsExcel').addEventListener('click', exportAssetsExcel);
     $('#btnSelectMode').addEventListener('click', () => {
       L.selectMode = !L.selectMode;
       if (!L.selectMode) L.selected.clear();
@@ -2203,9 +2294,7 @@
     }
   }
 
-  function exportOpnameCsv() {
-    const s = state.opname.current;
-    if (!s) return;
+  function buildOpnameExportRows() {
     const rows = [['Kode Aset', 'Nama Aset', 'Lokasi Sistem', 'Status Opname', 'Catatan', 'Waktu Cek', 'Petugas']];
     state.opname.items.forEach((i) => {
       rows.push([
@@ -2214,10 +2303,38 @@
         i.lokasi_sistem || '',
         i.status_opname || 'Belum Dicek',
         i.catatan || '',
-        i.checked_at || '',
+        i.checked_at ? formatDateTime(i.checked_at) : '',
         i.checked_by || ''
       ]);
     });
+    return rows;
+  }
+
+  function exportOpnameExcel() {
+    const s = state.opname.current;
+    if (!s) return;
+    const summaryRows = [
+      ['Nama Sesi', s.nama || ''],
+      ['Lokasi Target', s.lokasi || 'Semua lokasi'],
+      ['Status Sesi', s.status || ''],
+      ['Dibuat', formatDateTime(s.created_at)],
+      ['Dibuat Oleh', s.created_by || '-'],
+      ['Total Target', state.opname.items.length],
+      ['Sudah Dicek', state.opname.items.filter((i) => i.status_opname && i.status_opname !== 'Belum Dicek').length]
+    ];
+    const safeName = s.nama.replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (exportWorkbookXlsx([
+      { name: 'Hasil Opname', rows: buildOpnameExportRows() },
+      { name: 'Ringkasan', rows: summaryRows }
+    ], 'StockOpname_' + safeName + '.xlsx')) {
+      UI.toast('Laporan Excel diunduh.', 'success');
+    }
+  }
+
+  function exportOpnameCsv() {
+    const s = state.opname.current;
+    if (!s) return;
+    const rows = buildOpnameExportRows();
     const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -2614,6 +2731,7 @@
     $('#btnOpnameQueueSubmit').addEventListener('click', onSaveOpnameDrafts);
     $('#btnOpnameQueueClear').addEventListener('click', onClearOpnameDrafts);
     $('#btnOpnameFinish').addEventListener('click', onFinishOpname);
+    $('#btnOpnameExportExcel').addEventListener('click', exportOpnameExcel);
     $('#btnOpnameExport').addEventListener('click', exportOpnameCsv);
     $('#btnOpnameScan').addEventListener('click', () => {
       if (!needModule('Scanner', 'open')) return;

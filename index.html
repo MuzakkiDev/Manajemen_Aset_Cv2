@@ -81,6 +81,10 @@
       src="https://unpkg.com/lucide@0.383.0/dist/umd/lucide.min.js"
       defer
     ></script>
+    <script
+      src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"
+      defer
+    ></script>
   </head>
 
   <body
@@ -484,12 +488,18 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
             <p id="listCount" class="text-slate-500 dark:text-slate-400"></p>
-            <button id="btnSelectMode" type="button" class="btn-ghost">
-              <i data-lucide="check-square" class="w-4 h-4"></i
-              ><span>Pilih untuk label</span>
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button id="btnExportAssetsExcel" type="button" class="btn-secondary !min-h-[36px] !px-3 text-xs">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span class="btn-label">Ekspor Excel</span>
+              </button>
+              <button id="btnSelectMode" type="button" class="btn-ghost !min-h-[36px]">
+                <i data-lucide="check-square" class="w-4 h-4"></i
+                ><span>Pilih untuk label</span>
+              </button>
+            </div>
           </div>
 
           <div
@@ -1187,6 +1197,14 @@
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button
+                  id="btnOpnameExportExcel"
+                  type="button"
+                  class="btn-secondary !min-h-[38px] !px-3 text-xs"
+                >
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                  <span>Ekspor Excel</span>
+                </button>
                 <button
                   id="btnOpnameExport"
                   type="button"
