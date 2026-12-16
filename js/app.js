@@ -884,16 +884,37 @@
       UI.toast('Library Excel belum dimuat. Periksa koneksi internet lalu muat ulang.', 'error');
       return false;
     }
+    const thinBorder = { style: 'thin', color: { rgb: '475569' } };
+    const allBorders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+    const headerStyle = {
+      fill: { fgColor: { rgb: 'BAE6FD' } },
+      font: { bold: true, color: { rgb: '0F172A' } },
+      alignment: { vertical: 'center' },
+      border: allBorders
+    };
+    const bodyStyle = {
+      alignment: { vertical: 'center' },
+      border: allBorders
+    };
+
     const wb = XLSX.utils.book_new();
     sheets.forEach((s) => {
       const ws = XLSX.utils.aoa_to_sheet(s.rows);
       const colWidths = [];
-      s.rows.forEach((row) => {
-        row.forEach((cell, idx) => {
-          const len = String(cell === null || cell === undefined ? '' : cell).length;
-          colWidths[idx] = Math.min(48, Math.max(colWidths[idx] || 10, len + 3));
-        });
-      });
+      const rowCount = s.rows.length;
+      const colCount = s.rows.reduce((m, r) => Math.max(m, r.length), 0);
+
+      for (let r = 0; r < rowCount; r++) {
+        for (let c = 0; c < colCount; c++) {
+          const val = s.rows[r][c];
+          const len = String(val === null || val === undefined ? '' : val).length;
+          colWidths[c] = Math.min(48, Math.max(colWidths[c] || 10, len + 3));
+
+          const addr = XLSX.utils.encode_cell({ r: r, c: c });
+          if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+          ws[addr].s = r === 0 ? headerStyle : bodyStyle;
+        }
+      }
       ws['!cols'] = colWidths.map((wch) => ({ wch: wch }));
       XLSX.utils.book_append_sheet(wb, ws, String(s.name || 'Sheet1').slice(0, 31));
     });
@@ -2314,6 +2335,7 @@
     const s = state.opname.current;
     if (!s) return;
     const summaryRows = [
+      ['Informasi Sesi', 'Keterangan'],
       ['Nama Sesi', s.nama || ''],
       ['Lokasi Target', s.lokasi || 'Semua lokasi'],
       ['Status Sesi', s.status || ''],
