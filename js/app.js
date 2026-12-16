@@ -1750,18 +1750,25 @@
         const d = drafts[k];
         const idx = items.findIndex((i) => sameKode(i.kode_aset, d.kode_aset));
         if (idx >= 0) {
+          const orig = items[idx]._orig || {
+            status_opname: items[idx].status_opname,
+            catatan: items[idx].catatan,
+            lokasi_sistem: items[idx].lokasi_sistem
+          };
           items[idx] = Object.assign({}, items[idx], {
+            _orig: orig,
             status_opname: d.status_opname,
             catatan: d.catatan,
-            lokasi_sistem: d.lokasiBaru || items[idx].lokasi_sistem
+            lokasi_sistem: d.lokasiBaru || orig.lokasi_sistem
           });
         } else {
           items.unshift({
             kode_aset: d.kode_aset,
-            nama_aset: d.nama_aset || '',
+            nama_aset: d.nama_aset || '(Temuan baru)',
             lokasi_sistem: d.lokasiBaru || '-',
             status_opname: d.status_opname,
-            catatan: d.catatan || ''
+            catatan: d.catatan || '',
+            _isNewDraft: true
           });
         }
       });
@@ -1789,12 +1796,46 @@
 
     $('#opnameActionBar').classList.toggle('hidden', isFinished || !canEdit());
     $('#btnOpnameFinish').classList.toggle('hidden', isFinished || !canEdit());
-    const draftCount = Object.keys(state.opname.drafts || {}).length;
+    const draftEntries = Object.values(state.opname.drafts || {}).sort((a, b) => (b.stagedAt || 0) - (a.stagedAt || 0));
+    const draftCount = draftEntries.length;
     const btnSave = $('#btnOpnameSave');
     if (btnSave) {
       btnSave.classList.toggle('hidden', isFinished || !canEdit() || draftCount === 0);
       const lbl = btnSave.querySelector('.btn-label');
-      if (lbl) lbl.textContent = 'Simpan (' + draftCount + ')';
+      if (lbl) lbl.textContent = 'Input semua (' + draftCount + ')';
+    }
+
+    const queueCard = $('#opnameQueueCard');
+    if (queueCard) {
+      const showQueue = !isFinished && canEdit() && draftCount > 0;
+      queueCard.classList.toggle('hidden', !showQueue);
+      if (showQueue) {
+        $('#opnameQueueBadge').textContent = draftCount + ' aset';
+        $('#opnameQueueSubmitLabel').textContent = 'Input semua (' + draftCount + ')';
+        const statusOpts = ['Sesuai', 'Rusak', 'Dipindahkan', 'Pemusnahan', 'Salah Lokasi'];
+        $('#opnameQueueList').innerHTML = draftEntries.map((d) => {
+          const matched = items.find((i) => sameKode(i.kode_aset, d.kode_aset));
+          const nama = (matched && matched.nama_aset) || d.nama_aset || '(Temuan baru)';
+          const lok = d.lokasiBaru
+            ? 'Pindah → ' + d.lokasiBaru
+            : ((matched && matched.lokasi_sistem) ? matched.lokasi_sistem : '');
+          const optsHtml = statusOpts.map((st) =>
+            '<option value="' + esc(st) + '"' + (d.status_opname === st ? ' selected' : '') + '>' + esc(st) + '</option>'
+          ).join('');
+          return '<li class="py-2.5 flex items-center justify-between gap-2">' +
+            '<div class="min-w-0">' +
+              '<p class="font-medium truncate">' + esc(nama) + '</p>' +
+              '<p class="text-xs text-slate-500 dark:text-slate-400 truncate"><span class="font-mono">' + esc(d.kode_aset) + '</span>' + (lok ? ' · ' + esc(lok) : '') + '</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-1.5 shrink-0">' +
+              '<select data-queue-status="' + esc(d.kode_aset) + '" class="input !min-h-[32px] !py-1 !pl-2.5 !pr-7 !w-auto text-xs">' + optsHtml + '</select>' +
+              '<button type="button" data-queue-remove="' + esc(d.kode_aset) + '" class="icon-btn !w-8 !h-8 text-slate-400 hover:text-red-500" aria-label="Hapus dari kumpulan">' +
+                '<i data-lucide="x" class="w-4 h-4"></i>' +
+              '</button>' +
+            '</div>' +
+          '</li>';
+        }).join('');
+      }
     }
 
     const sesuai = items.filter((i) => i.status_opname === 'Sesuai').length;
@@ -1915,21 +1956,31 @@
     const idx = state.opname.items.findIndex((i) => sameKode(i.kode_aset, kode));
     const existing = idx >= 0 ? state.opname.items[idx] : null;
     const realKode = existing ? existing.kode_aset : kode;
+    const orig = existing
+      ? (existing._orig || {
+          status_opname: existing.status_opname,
+          catatan: existing.catatan,
+          lokasi_sistem: existing.lokasi_sistem
+        })
+      : null;
 
+    const prevDraft = state.opname.drafts[upper];
     state.opname.drafts[upper] = {
       kode_aset: realKode,
-      nama_aset: existing ? (existing.nama_aset || '') : '',
+      nama_aset: existing ? (existing.nama_aset || '') : '(Temuan baru)',
       status_opname: statusOpname,
       catatan: cleanCatatan,
-      lokasiBaru: extra && extra.lokasiBaru ? extra.lokasiBaru : ''
+      lokasiBaru: extra && extra.lokasiBaru ? extra.lokasiBaru : '',
+      stagedAt: (extra && extra.bumpTime) || !prevDraft ? Date.now() : (prevDraft.stagedAt || Date.now())
     };
     saveOpnameDrafts(s.id, state.opname.drafts);
 
     if (idx >= 0) {
       state.opname.items[idx] = Object.assign({}, existing, {
+        _orig: orig,
         status_opname: statusOpname,
         catatan: cleanCatatan,
-        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : existing.lokasi_sistem
+        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : orig.lokasi_sistem
       });
     } else {
       state.opname.items.unshift({
@@ -1937,10 +1988,46 @@
         nama_aset: '(Temuan baru)',
         lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : '-',
         status_opname: statusOpname,
-        catatan: cleanCatatan
+        catatan: cleanCatatan,
+        _isNewDraft: true
       });
     }
     renderOpnameDetail();
+  }
+
+  function unstageOpnameDraft(kode) {
+    const s = state.opname.current;
+    if (!s || s.status === 'Selesai') return;
+    const upper = String(kode || '').trim().toUpperCase();
+    if (!state.opname.drafts[upper]) return;
+    delete state.opname.drafts[upper];
+    saveOpnameDrafts(s.id, state.opname.drafts);
+
+    const idx = state.opname.items.findIndex((i) => sameKode(i.kode_aset, kode));
+    if (idx >= 0) {
+      const cur = state.opname.items[idx];
+      if (cur._isNewDraft) {
+        state.opname.items.splice(idx, 1);
+      } else if (cur._orig) {
+        state.opname.items[idx] = Object.assign({}, cur, cur._orig);
+        delete state.opname.items[idx]._orig;
+      }
+    }
+    renderOpnameDetail();
+  }
+
+  async function onClearOpnameDrafts() {
+    const keys = Object.keys(state.opname.drafts || {});
+    if (!keys.length) return;
+    const ok = await UI.confirmDialog({
+      title: 'Kosongkan kumpulan scan?',
+      message: keys.length + ' aset yang sudah dikumpulkan (belum diinput ke database) akan dibatalkan.',
+      okText: 'Ya, kosongkan',
+      danger: true
+    });
+    if (!ok) return;
+    keys.forEach((k) => unstageOpnameDraft(k));
+    UI.toast('Daftar kumpulan dikosongkan.', 'info');
   }
 
   async function flushOpnameSequential(entries) {
@@ -2001,6 +2088,7 @@
         if (idx >= 0) state.opname.items[idx] = updated;
         else state.opname.items.unshift(updated);
       });
+      state.opname.items.forEach((it) => { delete it._orig; delete it._isNewDraft; });
       state.opname.drafts = {};
       saveOpnameDrafts(s.id, {});
       invalidateCache();
@@ -2049,24 +2137,38 @@
     $('#opnameMoveLokasi').focus();
   }
 
-  async function handleOpnameScan(rawText) {
+  async function handleOpnameScan(rawText, opts) {
+    const fromScanner = !!(opts && opts.fromScanner);
     const kode = normalizeKode(rawText);
     if (!kode) {
-      UI.toast('Format kode aset tidak valid.', 'error');
-      return;
+      if (!fromScanner) UI.toast('Format kode aset tidak valid: ' + rawText, 'error');
+      return { duplicate: true, message: 'Format kode tidak valid' };
     }
-    if (window.Scanner && typeof Scanner.close === 'function') Scanner.close();
 
     const s = state.opname.current;
-    if (!s) return;
-    const item = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
-    if (item) {
-      stageOpnameStatus(item.kode_aset, 'Sesuai', item.catatan || '');
-      UI.toast(item.kode_aset + ' ditandai Sesuai.', 'success', 1500);
-    } else {
-      stageOpnameStatus(kode, 'Salah Lokasi', 'Ditemukan saat opname ' + (s.lokasi || 'lokasi ini'));
-      UI.toast(kode + ' ditandai Salah Lokasi.', 'warning', 1800);
+    if (!s) return null;
+
+    const upper = kode.toUpperCase();
+    const existingDraft = state.opname.drafts && state.opname.drafts[upper];
+    if (existingDraft) {
+      const total = Object.keys(state.opname.drafts).length;
+      const msg = existingDraft.kode_aset + ' sudah ada di kumpulan (' + existingDraft.status_opname + ')';
+      if (!fromScanner) UI.toast(msg, 'info', 1600);
+      return { duplicate: true, count: total, message: msg };
     }
+
+    const item = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
+    let msg;
+    if (item) {
+      stageOpnameStatus(item.kode_aset, 'Sesuai', item.catatan || '', { bumpTime: true });
+      msg = '✓ ' + item.kode_aset + (item.nama_aset ? ' · ' + item.nama_aset : '') + ' (Sesuai)';
+      if (!fromScanner) UI.toast(item.kode_aset + ' masuk kumpulan (Sesuai).', 'success', 1500);
+    } else {
+      stageOpnameStatus(kode, 'Salah Lokasi', 'Ditemukan saat opname ' + (s.lokasi || 'lokasi ini'), { bumpTime: true });
+      msg = '⚠ ' + kode + ' masuk kumpulan (Salah Lokasi)';
+      if (!fromScanner) UI.toast(kode + ' masuk kumpulan (Salah Lokasi).', 'warning', 1800);
+    }
+    return { duplicate: false, count: Object.keys(state.opname.drafts).length, message: msg };
   }
 
   async function onFinishOpname() {
@@ -2088,6 +2190,7 @@
       const updatedSession = await flushOpnameDrafts({ finish: true });
       if (updatedSession) state.opname.current = updatedSession;
       else state.opname.current.status = 'Selesai';
+      state.opname.items.forEach((it) => { delete it._orig; delete it._isNewDraft; });
       state.opname.drafts = {};
       saveOpnameDrafts(s.id, {});
       renderOpnameDetail();
@@ -2508,11 +2611,17 @@
     });
     $('#btnOpnameBack').addEventListener('click', () => go('opname'));
     $('#btnOpnameSave').addEventListener('click', onSaveOpnameDrafts);
+    $('#btnOpnameQueueSubmit').addEventListener('click', onSaveOpnameDrafts);
+    $('#btnOpnameQueueClear').addEventListener('click', onClearOpnameDrafts);
     $('#btnOpnameFinish').addEventListener('click', onFinishOpname);
     $('#btnOpnameExport').addEventListener('click', exportOpnameCsv);
     $('#btnOpnameScan').addEventListener('click', () => {
       if (!needModule('Scanner', 'open')) return;
-      Scanner.open({ onDecode: handleOpnameScan });
+      Scanner.open({
+        continuous: true,
+        initialCount: Object.keys(state.opname.drafts || {}).length,
+        onDecode: handleOpnameScan
+      });
     });
     $('#formOpnameManual').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2520,7 +2629,25 @@
       const val = input.value.trim();
       if (!val) return;
       input.value = '';
-      handleOpnameScan(val);
+      const tokens = val.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+      tokens.forEach((tok) => handleOpnameScan(tok));
+      input.focus();
+    });
+    $('#opnameQueueList').addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-queue-remove]');
+      if (rmBtn) unstageOpnameDraft(rmBtn.dataset.queueRemove);
+    });
+    $('#opnameQueueList').addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-queue-status]');
+      if (!sel) return;
+      const kode = sel.dataset.queueStatus;
+      const nextStatus = sel.value;
+      const existing = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
+      if (nextStatus === 'Dipindahkan') {
+        openOpnameMoveModal(existing || { kode_aset: kode, nama_aset: '', lokasi_sistem: '-' });
+        return;
+      }
+      stageOpnameStatus(kode, nextStatus, existing ? existing.catatan : '');
     });
     $('#opnameFilterTabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-opfilter]');
@@ -2552,8 +2679,10 @@
       }
     });
     const closeMoveModal = () => {
+      const hadPending = !!pendingMoveItem;
       pendingMoveItem = null;
       UI.closeModal('opnameMoveModal');
+      if (hadPending) renderOpnameDetail();
     };
     $('#btnOpnameMoveClose').addEventListener('click', closeMoveModal);
     $('#btnOpnameMoveCancel').addEventListener('click', closeMoveModal);
@@ -2603,6 +2732,10 @@
     });
     document.addEventListener('modal:closed', (e) => {
       if (e.detail.id === 'confirmModal') settleConfirm(false);
+      if (e.detail.id === 'opnameMoveModal' && pendingMoveItem) {
+        pendingMoveItem = null;
+        renderOpnameDetail();
+      }
     });
 
     // Tutup modal dengan klik latar belakang dan tombol Escape

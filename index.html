@@ -1243,23 +1243,65 @@
                   class="btn-primary flex-1 sm:flex-none"
                 >
                   <i data-lucide="scan-line" class="w-4 h-4"></i>
-                  <span>Scan QR aset</span>
+                  <span>Scan &amp; kumpulkan QR</span>
                 </button>
                 <form id="formOpnameManual" class="flex flex-1 gap-2 min-w-[220px]">
                   <input
                     id="opnameManualKode"
                     type="text"
-                    maxlength="40"
+                    maxlength="1000"
                     autocapitalize="characters"
                     spellcheck="false"
-                    placeholder="Ketik kode aset lalu Enter..."
+                    placeholder="Ketik / tempel kode aset lalu Enter..."
                     class="input font-mono text-sm flex-1"
                   />
                   <button type="submit" class="btn-secondary shrink-0">
-                    Cek
+                    Kumpulkan
                   </button>
                 </form>
               </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Scan QR beruntun tanpa menutup kamera. Semua hasil dikumpulkan dulu di bawah sebelum diinput sekaligus ke database.
+              </p>
+            </div>
+
+            <!-- Antrean Hasil Scan Terkumpul (Belum Diinput ke Database) -->
+            <div
+              id="opnameQueueCard"
+              class="hidden card border-brand-500/40 dark:border-brand-400/30 space-y-3"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="card-title">Terkumpul &amp; siap diinput</h3>
+                    <span id="opnameQueueBadge" class="badge badge-info">0 aset</span>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Tersimpan aman di perangkat ini. Cek daftar berikut, lalu klik <strong>Input semua</strong> bila sudah lengkap.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    id="btnOpnameQueueClear"
+                    type="button"
+                    class="btn-ghost !min-h-[38px] !px-3 text-xs text-red-600 dark:text-red-400"
+                  >
+                    Kosongkan
+                  </button>
+                  <button
+                    id="btnOpnameQueueSubmit"
+                    type="button"
+                    class="btn-primary !min-h-[38px] !px-4 text-xs"
+                  >
+                    <i data-lucide="check-check" class="w-4 h-4"></i>
+                    <span id="opnameQueueSubmitLabel" class="btn-label">Input semua (0)</span>
+                  </button>
+                </div>
+              </div>
+              <ul
+                id="opnameQueueList"
+                class="divide-y divide-slate-200 dark:divide-slate-800 max-h-64 overflow-y-auto text-sm"
+              ></ul>
             </div>
 
             <!-- Filter Status Opname -->
@@ -1544,6 +1586,21 @@
           >
             Arahkan kamera ke QR code
           </p>
+          <div
+            id="scanBatchBar"
+            class="hidden mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Mode kumpulkan aktif</span>
+              <span id="scanBatchCount" class="badge badge-success">0 terkumpul</span>
+            </div>
+            <p id="scanBatchLast" class="text-xs text-slate-600 dark:text-slate-300 truncate">
+              Arahkan kamera ke QR berikutnya — kamera tetap menyala.
+            </p>
+            <button id="btnScanDone" type="button" class="btn-primary w-full !min-h-[38px] text-xs">
+              Selesai scan &amp; lihat kumpulan
+            </button>
+          </div>
           <div class="flex flex-wrap gap-2 mt-4">
             <button
               id="btnScanSwitch"

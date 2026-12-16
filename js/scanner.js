@@ -19,10 +19,45 @@
     starting: false,
     torchOn: false,
     handled: false,
+    continuous: false,
+    batchCount: 0,
+    lastCode: '',
+    lastCodeAt: 0,
     onCode: null,
     mode: 'lookup',
     openSeq: 0
   };
+
+  let audioCtx = null;
+  function playBeep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.08);
+    } catch (_) { }
+  }
+
+  function updateBatchUI(count, lastText) {
+    const bar = $('#scanBatchBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', !state.continuous);
+    if (!state.continuous) return;
+    if (typeof count === 'number') state.batchCount = count;
+    const cntEl = $('#scanBatchCount');
+    const lastEl = $('#scanBatchLast');
+    if (cntEl) cntEl.textContent = state.batchCount + ' terkumpul';
+    if (lastEl && lastText) lastEl.textContent = lastText;
+  }
 
   function setStatus(text, isError) {
     const el = $('#scanStatus');
@@ -67,12 +102,33 @@
   }
 
   async function handleDecoded(text) {
-    if (state.handled) return;
+    if (!state.continuous && state.handled) return;
     const code = extractCode(text);
     if (!code) {
       setStatus('QR ini bukan kode aset. Coba QR lain.', true);
       return;
     }
+
+    if (state.continuous) {
+      const now = Date.now();
+      if (code === state.lastCode && now - state.lastCodeAt < 1800) return;
+      state.lastCode = code;
+      state.lastCodeAt = now;
+
+      const cb = state.onCode;
+      const res = typeof cb === 'function' ? await cb(code, { fromScanner: true }) : null;
+      const isDup = !!(res && res.duplicate);
+      if (!isDup) {
+        playBeep();
+        try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { }
+      }
+      const nextCount = res && typeof res.count === 'number' ? res.count : (state.batchCount + (isDup ? 0 : 1));
+      const msg = (res && res.message) ? res.message : (isDup ? code + ' sudah ada di kumpulan' : '✓ ' + code + ' masuk kumpulan');
+      updateBatchUI(nextCount, msg);
+      setStatus(msg, false);
+      return;
+    }
+
     state.handled = true;
     try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { }
     const cb = state.onCode;
@@ -219,6 +275,9 @@
       const text = await reader.scanFile(file, false);
       try { reader.clear(); } catch (_) { }
       await handleDecoded(text);
+      if (state.continuous && $('#scanModal').classList.contains('is-open')) {
+        await startLiveCamera();
+      }
     } catch (_) {
       showManualFallback('QR tidak terbaca pada foto tersebut. Coba foto lebih dekat/jelas atau masukkan kode manual.', true);
     }
@@ -227,11 +286,18 @@
   async function open(opts) {
     const o = opts || {};
     state.mode = o.mode === 'form' ? 'form' : 'lookup';
+    state.continuous = !!o.continuous;
+    state.batchCount = typeof o.initialCount === 'number' ? o.initialCount : 0;
+    state.lastCode = '';
+    state.lastCodeAt = 0;
     state.onCode = typeof o.onDecode === 'function' ? o.onDecode : (typeof o.onCode === 'function' ? o.onCode : null);
     state.handled = false;
     state.openSeq++;
 
-    $('#scanTitle').textContent = state.mode === 'form' ? 'Scan kode aset' : 'Scan QR aset';
+    $('#scanTitle').textContent = state.continuous
+      ? 'Scan & kumpulkan aset'
+      : (state.mode === 'form' ? 'Scan kode aset' : 'Scan QR aset');
+    updateBatchUI(state.batchCount, 'Arahkan kamera ke QR satu per satu — kamera tetap menyala.');
     $('#formManualKode').classList.add('hidden');
     $('#manualKode').value = '';
     $('#manualKode').classList.remove('is-invalid');
@@ -273,6 +339,12 @@
     }
     input.classList.remove('is-invalid');
     if (errEl) errEl.textContent = '';
+    if (state.continuous) {
+      input.value = '';
+      await handleDecoded(raw);
+      input.focus();
+      return;
+    }
     state.handled = true;
     const cb = state.onCode;
     await close();
@@ -281,6 +353,8 @@
 
   function bindEvents() {
     $('#btnScanClose').addEventListener('click', close);
+    const btnDone = $('#btnScanDone');
+    if (btnDone) btnDone.addEventListener('click', close);
     $('#btnScanSwitch').addEventListener('click', switchCamera);
     $('#btnScanTorch').addEventListener('click', toggleTorch);
     $('#btnScanRetry').addEventListener('click', startLiveCamera);
