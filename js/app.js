@@ -2344,7 +2344,7 @@
       ['Total Target', state.opname.items.length],
       ['Sudah Dicek', state.opname.items.filter((i) => i.status_opname && i.status_opname !== 'Belum Dicek').length]
     ];
-    const safeName = s.nama.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeName = String(s.nama || 'opname').replace(/[^a-zA-Z0-9_-]/g, '_');
     if (exportWorkbookXlsx([
       { name: 'Hasil Opname', rows: buildOpnameExportRows() },
       { name: 'Ringkasan', rows: summaryRows }
@@ -2362,7 +2362,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'StockOpname_' + s.nama.replace(/[^a-zA-Z0-9_-]/g, '_') + '.csv';
+    a.download = 'StockOpname_' + String(s.nama || 'opname').replace(/[^a-zA-Z0-9_-]/g, '_') + '.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
