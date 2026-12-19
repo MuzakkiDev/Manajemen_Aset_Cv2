@@ -740,14 +740,88 @@ html.dark .asset-thumb {
   border-color: rgba(255, 255, 255, 0.06);
 }
 
-/* ---------- Dashboard Charts Progress Bar ---------- */
+/* ---------- Dashboard Charts (Bento Clean) ---------- */
 
-#chartKategori .bg-brand-600,
-#chartKondisi .bg-brand-600,
-#chartLokasi .bg-brand-600 {
-  background: linear-gradient(90deg, #881337 0%, #e11d48 70%, #f59e0b 100%) !important;
+.chart-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.chart-row:hover {
+  background: rgba(159, 18, 57, 0.045);
+}
+html.dark .chart-row:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.chart-track {
+  height: 6px;
   border-radius: 9999px;
-  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  background: rgba(120, 100, 80, 0.11);
+  overflow: hidden;
+}
+html.dark .chart-track {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chart-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lokasi-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: #eee7da;
+  color: #5c5047;
+  flex-shrink: 0;
+}
+.lokasi-rank--top {
+  background: rgba(159, 18, 57, 0.12);
+  color: #9f1239;
+}
+html.dark .lokasi-rank {
+  background: #231c1e;
+  color: #a1a1aa;
+}
+html.dark .lokasi-rank--top {
+  background: rgba(225, 29, 72, 0.22);
+  color: #fda4b4;
+}
+
+.lokasi-item {
+  border: 1px solid rgba(120, 100, 80, 0.11);
+  background: rgba(255, 255, 255, 0.45);
+}
+.lokasi-item:hover {
+  border-color: rgba(159, 18, 57, 0.28);
+  background: #fff;
+}
+html.dark .lokasi-item {
+  border-color: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+}
+html.dark .lokasi-item:hover {
+  border-color: rgba(251, 113, 141, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.donut-track {
+  stroke: rgba(120, 100, 80, 0.12);
+}
+html.dark .donut-track {
+  stroke: rgba(255, 255, 255, 0.08);
 }
 
 /* Alert list item hover */

@@ -588,33 +588,191 @@
     $('#statRusak').textContent = rusak.toLocaleString('id-ID');
     $('#statGaransi').textContent = garansi.length.toLocaleString('id-ID');
 
-    renderBars($('#chartKategori'), countBy(items, 'kategori'));
-    renderBars($('#chartKondisi'), countBy(items, 'kondisi'));
-    renderBars($('#chartLokasi'), countBy(items, 'lokasi'));
+    renderKategoriChart($('#chartKategori'), countBy(items, 'kategori'), total);
+    renderKondisiChart($('#chartKondisi'), countBy(items, 'kondisi'), total);
+    renderLokasiChart(countBy(items, 'lokasi'), total);
     renderAlerts(items);
     UI.icons();
   }
 
-  function renderBars(container, counts) {
+  const KAT_COLORS = ['#9f1239', '#0f766e', '#d97706', '#4f46e5', '#0284c7', '#7c3aed', '#64748b'];
+  const KONDISI_COLORS = {
+    'Baik': '#10b981',
+    'Rusak Ringan': '#f59e0b',
+    'Rusak Berat': '#ef4444'
+  };
+  let lastLokasiCounts = [];
+  let lastLokasiTotal = 0;
+  let lokasiExpanded = false;
+
+  function fmtPct(n, total) {
+    if (!total || !n) return '0%';
+    const p = (n / total) * 100;
+    if (p < 1) return p.toFixed(1).replace('.', ',') + '%';
+    return (p >= 10 ? Math.round(p) : p.toFixed(1).replace('.', ',')).toString().replace(/,0$/, '') + '%';
+  }
+
+  function filterListByChart(field, value) {
+    Object.assign(state.list, {
+      q: '', kategori: '', lokasi: '', kondisi: '', status: '',
+      includeDeleted: false, page: 1
+    });
+    state.list[field] = value;
+    go('list');
+  }
+
+  function renderKategoriChart(container, counts, total) {
+    const meta = $('#chartKategoriMeta');
+    if (meta) meta.textContent = counts.length ? counts.length + ' kategori' : '';
     container.innerHTML = '';
     if (!counts.length) {
       container.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400">Belum ada data.</p>';
       return;
     }
-    const max = Math.max.apply(null, counts.map((c) => c[1]));
-    counts.forEach(([label, n]) => {
-      const pct = max ? Math.round((n / max) * 100) : 0;
-      const row = document.createElement('div');
-      row.innerHTML =
-        '<div class="flex justify-between gap-2 text-sm">' +
-          '<span class="truncate">' + esc(label) + '</span>' +
-          '<span class="font-semibold">' + n + '</span>' +
-        '</div>' +
-        '<div class="h-2 mt-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">' +
-          '<div class="h-full rounded-full bg-brand-600" style="width:' + pct + '%"></div>' +
-        '</div>';
-      container.appendChild(row);
+
+    const segs = counts.map(([, n], i) => {
+      const w = total ? ((n / total) * 100).toFixed(2) : 0;
+      const color = KAT_COLORS[i % KAT_COLORS.length];
+      return '<div style="width:' + w + '%;background:' + color + '" class="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500"></div>';
+    }).join('');
+
+    const rows = counts.map(([label, n], i) => {
+      const color = KAT_COLORS[i % KAT_COLORS.length];
+      return '<button type="button" data-filter-field="kategori" data-filter-val="' + esc(label) + '" class="chart-row flex items-center justify-between gap-3">' +
+        '<span class="flex items-center gap-2.5 min-w-0">' +
+          '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + color + '"></span>' +
+          '<span class="text-sm font-medium truncate">' + esc(label) + '</span>' +
+        '</span>' +
+        '<span class="flex items-center gap-2 shrink-0 tabular-nums">' +
+          '<span class="text-xs text-slate-500 dark:text-slate-400">' + fmtPct(n, total) + '</span>' +
+          '<span class="text-sm font-bold min-w-[2.25rem] text-right">' + n.toLocaleString('id-ID') + '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="flex h-2.5 w-full rounded-full overflow-hidden gap-0.5 mb-3 bg-slate-100 dark:bg-white/[0.06]">' + segs + '</div>' +
+      '<div class="space-y-0.5">' + rows + '</div>';
+  }
+
+  function renderKondisiChart(container, counts, total) {
+    const meta = $('#chartKondisiMeta');
+    const order = ['Baik', 'Rusak Ringan', 'Rusak Berat'];
+    const sorted = counts.slice().sort((a, b) => {
+      const ia = order.indexOf(a[0]);
+      const ib = order.indexOf(b[0]);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return b[1] - a[1];
     });
+    const baik = sorted.find(([l]) => l === 'Baik');
+    if (meta) meta.textContent = baik && total ? fmtPct(baik[1], total) + ' baik' : '';
+
+    container.innerHTML = '';
+    if (!sorted.length) {
+      container.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400">Belum ada data.</p>';
+      return;
+    }
+
+    const r = 38;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    const arcs = sorted.map(([label, n], i) => {
+      const frac = total ? n / total : 0;
+      const len = Math.max(frac > 0 ? 1.5 : 0, frac * circ);
+      const color = KONDISI_COLORS[label] || KAT_COLORS[i % KAT_COLORS.length];
+      const svg = '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="11" ' +
+        'stroke-dasharray="' + len.toFixed(2) + ' ' + circ.toFixed(2) + '" ' +
+        'stroke-dashoffset="' + (-offset).toFixed(2) + '" stroke-linecap="butt"></circle>';
+      offset += frac * circ;
+      return svg;
+    }).join('');
+
+    const legend = sorted.map(([label, n], i) => {
+      const color = KONDISI_COLORS[label] || KAT_COLORS[i % KAT_COLORS.length];
+      return '<button type="button" data-filter-field="kondisi" data-filter-val="' + esc(label) + '" class="chart-row flex items-center justify-between gap-2 !py-1.5">' +
+        '<span class="flex items-center gap-2 min-w-0">' +
+          '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + color + '"></span>' +
+          '<span class="text-sm font-medium truncate">' + esc(label) + '</span>' +
+        '</span>' +
+        '<span class="flex items-center gap-2 shrink-0 tabular-nums">' +
+          '<span class="text-xs text-slate-500 dark:text-slate-400">' + fmtPct(n, total) + '</span>' +
+          '<span class="text-sm font-bold min-w-[2rem] text-right">' + n.toLocaleString('id-ID') + '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="flex items-center gap-4">' +
+        '<div class="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">' +
+          '<svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">' +
+            '<circle cx="50" cy="50" r="' + r + '" fill="none" class="donut-track" stroke-width="11"></circle>' +
+            arcs +
+          '</svg>' +
+          '<div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">' +
+            '<span class="text-base sm:text-lg font-extrabold leading-none tabular-nums">' + total.toLocaleString('id-ID') + '</span>' +
+            '<span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">aset</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="flex-1 min-w-0 space-y-0.5">' + legend + '</div>' +
+      '</div>';
+  }
+
+  function renderLokasiChart(counts, total) {
+    lastLokasiCounts = counts;
+    lastLokasiTotal = total;
+    const container = $('#chartLokasi');
+    const meta = $('#chartLokasiMeta');
+    const toggleBtn = $('#btnLokasiToggle');
+    const limit = 10;
+
+    if (meta) {
+      meta.textContent = counts.length
+        ? counts.length + ' lokasi terdaftar · klik untuk lihat aset'
+        : '';
+    }
+    if (toggleBtn) {
+      const hasMore = counts.length > limit;
+      toggleBtn.classList.toggle('hidden', !hasMore);
+      if (hasMore) {
+        toggleBtn.textContent = lokasiExpanded
+          ? 'Ringkas'
+          : 'Lihat semua (' + counts.length + ')';
+      }
+    }
+
+    container.innerHTML = '';
+    if (!counts.length) {
+      container.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400">Belum ada data.</p>';
+      return;
+    }
+
+    const visible = lokasiExpanded ? counts : counts.slice(0, limit);
+    const max = counts[0][1] || 1;
+    const itemsHtml = visible.map(([label, n], i) => {
+      const barPct = max ? Math.max(4, Math.round((n / max) * 100)) : 0;
+      const isTop = i < 3;
+      const fillColor = isTop ? '#9f1239' : '#be123c';
+      const fillOpacity = isTop ? '1' : '0.58';
+      return '<button type="button" data-filter-field="lokasi" data-filter-val="' + esc(label) + '" class="chart-row lokasi-item !p-2.5">' +
+        '<div class="flex items-center justify-between gap-2 mb-2">' +
+          '<span class="flex items-center gap-2 min-w-0">' +
+            '<span class="lokasi-rank' + (isTop ? ' lokasi-rank--top' : '') + '">' + (i + 1) + '</span>' +
+            '<span class="text-xs sm:text-[13px] font-semibold truncate">' + esc(label) + '</span>' +
+          '</span>' +
+          '<span class="flex items-baseline gap-1.5 shrink-0 tabular-nums">' +
+            '<span class="text-xs sm:text-sm font-bold">' + n.toLocaleString('id-ID') + '</span>' +
+            '<span class="text-[10px] text-slate-500 dark:text-slate-400">' + fmtPct(n, total) + '</span>' +
+          '</span>' +
+        '</div>' +
+        '<div class="chart-track">' +
+          '<div class="chart-fill" style="width:' + barPct + '%;background:' + fillColor + ';opacity:' + fillOpacity + '"></div>' +
+        '</div>' +
+      '</button>';
+    }).join('');
+
+    container.innerHTML = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' + itemsHtml + '</div>';
   }
 
   function renderAlerts(items) {
@@ -2630,6 +2788,22 @@
       const btn = e.target.closest('[data-kode]');
       if (btn) go('asset/' + encodeURIComponent(btn.dataset.kode));
     });
+    ['#chartKategori', '#chartKondisi', '#chartLokasi'].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-filter-field]');
+        if (!btn) return;
+        filterListByChart(btn.dataset.filterField, btn.dataset.filterVal);
+      });
+    });
+    const btnLokToggle = $('#btnLokasiToggle');
+    if (btnLokToggle) {
+      btnLokToggle.addEventListener('click', () => {
+        lokasiExpanded = !lokasiExpanded;
+        renderLokasiChart(lastLokasiCounts, lastLokasiTotal);
+      });
+    }
 
     // Daftar
     bindListEvents();
