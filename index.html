@@ -87,24 +87,22 @@
     ></script>
   </head>
 
-  <body
-    class="h-full bg-[#f4efe6] text-[#29221e] dark:bg-[#0c090a] dark:text-zinc-100 antialiased font-sans"
-  >
+  <body class="h-full antialiased font-sans">
     <div id="app" class="min-h-full flex flex-col">
       <!-- ========================= HEADER ========================= -->
       <header
         id="appHeader"
-        class="hidden sticky top-0 z-30 safe-top bg-[#faf6ee]/85 dark:bg-[#0c090a]/85 backdrop-blur-xl border-b border-[#e4dccf] dark:border-white/[0.08] transition-colors"
+        class="hidden sticky top-0 z-30 safe-top bg-[#fffdf9]/80 dark:bg-[#0b090a]/80 backdrop-blur-xl border-b border-[var(--border)] transition-colors"
       >
         <div
-          class="flex items-center justify-between h-16 px-4 max-w-5xl mx-auto"
+          class="flex items-center justify-between h-16 px-4 max-w-6xl mx-auto"
         >
           <!-- Logo & Title -->
           <div class="flex items-center gap-3 min-w-0">
             <span
               class="grid place-items-center w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white shadow-md shadow-brand-700/25 shrink-0"
             >
-              <i data-lucide="package" class="w-4.5 h-4.5"></i>
+              <i data-lucide="package" class="w-4 h-4"></i>
             </span>
             <div class="min-w-0">
               <h1 id="headerTitle" class="text-sm font-bold tracking-tight truncate text-slate-900 dark:text-white">
@@ -112,13 +110,13 @@
               </h1>
               <p
                 id="headerUser"
-                class="text-xs font-medium text-slate-500 dark:text-slate-400 truncate"
+                class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate"
               ></p>
             </div>
           </div>
 
           <!-- Desktop Navigation (hidden on mobile) -->
-          <nav id="desktopNav" class="hidden md:flex items-center gap-1">
+          <nav id="desktopNav" class="hidden md:flex nav-pill-group">
             <button type="button" class="nav-item-desktop" data-nav="home">
               <i data-lucide="home" class="w-4 h-4"></i><span>Beranda</span>
             </button>
@@ -162,7 +160,7 @@
       </header>
 
       <!-- ========================= KONTEN ========================= -->
-      <main id="main" class="flex-1 w-full max-w-5xl mx-auto px-4 py-6 pb-32 md:pb-8">
+      <main id="main" class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 pb-36 md:pb-10">
         <!-- ---------- LOGIN ---------- -->
         <section
           id="view-login"
@@ -288,52 +286,65 @@
 
         <!-- ---------- BERANDA / DASHBOARD ---------- -->
         <section id="view-home" data-view="home" class="view hidden space-y-5">
-          <div class="flex items-end justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-sm text-slate-500 dark:text-slate-400">
-                Selamat datang,
+          <div class="home-hero flex flex-wrap items-center justify-between gap-4">
+            <div class="min-w-0 relative z-10">
+              <p class="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+                Ringkasan Aset
               </p>
-              <h2 id="homeName" class="text-lg font-bold truncate"></h2>
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5 truncate">
+                Halo, <span id="homeName"></span>
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Pantau kondisi, garansi, dan persebaran aset perusahaan secara ringkas.
+              </p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-2 shrink-0 relative z-10">
               <button
                 id="btnHomeOpname"
                 type="button"
-                class="btn-secondary !min-h-[38px] !px-3 text-xs"
+                class="btn-primary !min-h-[38px] !px-3.5 text-xs"
               >
                 <i data-lucide="clipboard-check" class="w-4 h-4"></i>
                 <span>Stock Opname</span>
               </button>
-              <button id="btnHomeRefresh" type="button" class="btn-ghost">
-                <i data-lucide="rotate-ccw" class="w-4 h-4"></i
-                ><span>Muat ulang</span>
+              <button id="btnHomeRefresh" type="button" class="btn-secondary !min-h-[38px] !px-3 text-xs">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span>Muat ulang</span>
               </button>
             </div>
           </div>
 
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div class="stat-card">
-              <div class="flex items-center justify-between">
-                <p class="stat-label">Total aset</p>
-                <span class="w-2 h-2 rounded-full bg-brand-500 shadow-sm shadow-brand-500/50"></span>
+              <div class="flex items-start justify-between gap-2">
+                <p class="stat-label mt-1">Total aset</p>
+                <span class="stat-icon bg-rose-500/10 text-brand-600 dark:text-brand-400">
+                  <i data-lucide="boxes" class="w-4 h-4"></i>
+                </span>
               </div>
               <p id="statTotal" class="stat-value">-</p>
+              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Unit aktif terdaftar</p>
             </div>
             <div class="stat-card">
-              <div class="flex items-center justify-between">
-                <p class="stat-label">Nilai perolehan</p>
-                <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50"></span>
+              <div class="flex items-start justify-between gap-2">
+                <p class="stat-label mt-1">Nilai perolehan</p>
+                <span class="stat-icon bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <i data-lucide="wallet" class="w-4 h-4"></i>
+                </span>
               </div>
               <p id="statValue" class="stat-value text-base sm:text-xl">-</p>
+              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Akumulasi aset aktif</p>
             </div>
             <button
               id="cardStatRusak"
               type="button"
               class="stat-card text-left w-full cursor-pointer"
             >
-              <div class="flex items-center justify-between">
-                <p class="stat-label">Rusak (ringan/berat)</p>
-                <span class="w-2 h-2 rounded-full bg-amber-500 shadow-sm shadow-amber-500/50"></span>
+              <div class="flex items-start justify-between gap-2">
+                <p class="stat-label mt-1">Rusak</p>
+                <span class="stat-icon bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                </span>
               </div>
               <p
                 id="statRusak"
@@ -341,7 +352,7 @@
               >
                 -
               </p>
-              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-0.5">
+              <p class="text-[11px] font-medium text-amber-700/80 dark:text-amber-400/80 mt-1 inline-flex items-center gap-0.5">
                 <span>Lihat barang</span>
                 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
               </p>
@@ -351,9 +362,11 @@
               type="button"
               class="stat-card text-left w-full cursor-pointer"
             >
-              <div class="flex items-center justify-between">
-                <p class="stat-label">Masih bergaransi</p>
-                <span class="w-2 h-2 rounded-full bg-sky-500 shadow-sm shadow-sky-500/50"></span>
+              <div class="flex items-start justify-between gap-2">
+                <p class="stat-label mt-1">Masih bergaransi</p>
+                <span class="stat-icon bg-sky-500/12 text-sky-600 dark:text-sky-400">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>
+                </span>
               </div>
               <p
                 id="statGaransi"
@@ -361,7 +374,7 @@
               >
                 -
               </p>
-              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-0.5">
+              <p class="text-[11px] font-medium text-sky-700/80 dark:text-sky-400/80 mt-1 inline-flex items-center gap-0.5">
                 <span>Lihat barang</span>
                 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
               </p>
@@ -853,7 +866,7 @@
             ></p>
 
             <div
-              class="flex flex-col-reverse sm:flex-row sm:justify-between gap-3"
+              class="form-actions-bar flex flex-col-reverse sm:flex-row sm:justify-between gap-3"
             >
               <button
                 id="btnDeleteAsset"
@@ -1548,12 +1561,13 @@
         </section>
       </main>
 
-      <!-- ========================= NAVIGASI BAWAH (mobile only) ========================= -->
+      <!-- ========================= NAVIGASI BAWAH (mobile only — Floating Dock) ========================= -->
       <nav
         id="bottomNav"
-        class="hidden md:!hidden fixed bottom-0 inset-x-0 z-30 safe-bottom bg-[#faf6ee]/90 dark:bg-[#0c090a]/90 backdrop-blur-2xl border-t border-[#e4dccf] dark:border-white/[0.08] shadow-[0_-4px_25px_rgba(41,34,30,0.05)] dark:shadow-[0_-4px_25px_rgba(0,0,0,0.35)]"
+        class="hidden md:!hidden fixed bottom-0 inset-x-0 z-30"
+        aria-label="Navigasi mobile"
       >
-        <div class="grid grid-cols-5 max-w-md mx-auto h-16 items-center px-3">
+        <div class="bottom-dock">
           <button type="button" class="nav-item" data-nav="home">
             <i data-lucide="home" class="w-5 h-5"></i><span>Beranda</span>
           </button>
@@ -1583,7 +1597,7 @@
       <button
         id="btnAddAsset"
         type="button"
-        class="hidden fixed right-6 bottom-24 md:bottom-8 z-30 btn-primary !rounded-full !px-5 !py-3 shadow-xl shadow-brand-500/30 transition-transform hover:scale-105 active:scale-95"
+        class="hidden fixed right-5 bottom-28 md:bottom-8 md:right-7 z-30 btn-primary !rounded-full !px-5 !py-3 shadow-xl shadow-brand-500/30 transition-transform hover:scale-105 active:scale-95"
         aria-label="Tambah aset"
       >
         <i data-lucide="plus" class="w-5 h-5"></i><span>Tambah aset</span>
