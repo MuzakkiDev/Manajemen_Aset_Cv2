@@ -2005,15 +2005,77 @@
     } catch (_) {}
   }
 
+  function safeHttpUrl(u) {
+    const s = String(u || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+
+  let opnameAssetMap = new Map();
+  let previewPhotoKode = '';
+
+  function getOpnameFoto(kode, directUrl) {
+    const direct = safeHttpUrl(directUrl);
+    if (direct) return direct;
+    const matched = opnameAssetMap.get(String(kode || '').trim().toUpperCase());
+    return matched ? safeHttpUrl(matched.foto_url) : '';
+  }
+
+  function openOpnamePhotoUpload(kode) {
+    if (!kode) return;
+    openUpload({
+      kodeAset: kode,
+      jenisDefault: 'Foto',
+      onUploaded: (doc) => {
+        const newUrl = doc && doc.file_url ? doc.file_url : '';
+        if (newUrl) {
+          const upper = String(kode).trim().toUpperCase();
+          const cached = opnameAssetMap.get(upper);
+          if (cached) cached.foto_url = newUrl;
+          else opnameAssetMap.set(upper, { kode_aset: kode, foto_url: newUrl });
+          state.opname.items.forEach((it) => {
+            if (sameKode(it.kode_aset, kode)) it.foto_url = newUrl;
+          });
+        }
+        invalidateCache();
+        renderOpnameDetail();
+      }
+    });
+  }
+
+  function openOpnamePhotoPreview(kode) {
+    const item = state.opname.items.find((i) => sameKode(i.kode_aset, kode));
+    const url = getOpnameFoto(kode, item && item.foto_url);
+    if (!url) return;
+    previewPhotoKode = item ? item.kode_aset : kode;
+    $('#imgPreviewTitle').textContent = (item && item.nama_aset) ? item.nama_aset : 'Foto barang';
+    $('#imgPreviewMeta').textContent = previewPhotoKode + (item && item.lokasi_sistem ? ' · ' + item.lokasi_sistem : '');
+    $('#imgPreviewEl').src = url;
+    const isFinished = !state.opname.current || state.opname.current.status === 'Selesai';
+    $('#imgPreviewActions').classList.toggle('hidden', isFinished || !canEdit());
+    UI.openModal('imgPreviewModal');
+    UI.icons();
+  }
+
   async function openOpnameSession(id) {
     $('#opnameSessionsPanel').classList.add('hidden');
     $('#opnameDetailPanel').classList.remove('hidden');
     state.opname.filter = '';
     UI.setLoading(true, 'Memuat data Stock Opname...');
     try {
-      const res = await Api.getOpname(id);
+      const [res, allAssets] = await Promise.all([
+        Api.getOpname(id),
+        getAllAssets().catch(() => [])
+      ]);
+      opnameAssetMap = new Map(
+        (allAssets || []).map((a) => [String(a.kode_aset || '').trim().toUpperCase(), a])
+      );
       state.opname.current = res.data.session;
-      const items = Array.isArray(res.data.items) ? res.data.items : [];
+      const items = (Array.isArray(res.data.items) ? res.data.items : []).map((it) => {
+        const master = opnameAssetMap.get(String(it.kode_aset || '').trim().toUpperCase());
+        return Object.assign({}, it, {
+          foto_url: it.foto_url || (master && master.foto_url) || ''
+        });
+      });
       const drafts = state.opname.current.status === 'Selesai' ? {} : loadOpnameDrafts(id);
       state.opname.drafts = drafts;
       Object.keys(drafts).forEach((k) => {
@@ -2032,10 +2094,12 @@
             lokasi_sistem: d.lokasiBaru || orig.lokasi_sistem
           });
         } else {
+          const master = opnameAssetMap.get(String(d.kode_aset || '').trim().toUpperCase());
           items.unshift({
             kode_aset: d.kode_aset,
-            nama_aset: d.nama_aset || '(Temuan baru)',
-            lokasi_sistem: d.lokasiBaru || '-',
+            nama_aset: d.nama_aset || (master && master.nama_aset) || '(Temuan baru)',
+            lokasi_sistem: d.lokasiBaru || (master && master.lokasi) || '-',
+            foto_url: (master && master.foto_url) || '',
             status_opname: d.status_opname,
             catatan: d.catatan || '',
             _isNewDraft: true
@@ -2089,13 +2153,20 @@
           const lok = d.lokasiBaru
             ? 'Pindah → ' + d.lokasiBaru
             : ((matched && matched.lokasi_sistem) ? matched.lokasi_sistem : '');
+          const qFoto = getOpnameFoto(d.kode_aset, matched && matched.foto_url);
+          const qThumb = qFoto
+            ? '<img src="' + esc(qFoto) + '" alt="" loading="lazy" class="w-10 h-10 rounded-xl object-cover shrink-0 border border-[var(--border)] bg-slate-100 dark:bg-slate-800" />'
+            : '<span class="w-10 h-10 rounded-xl grid place-items-center shrink-0 border border-[var(--border)] bg-[var(--surface-muted)] text-slate-400"><i data-lucide="image" class="w-4 h-4"></i></span>';
           const optsHtml = statusOpts.map((st) =>
             '<option value="' + esc(st) + '"' + (d.status_opname === st ? ' selected' : '') + '>' + esc(st) + '</option>'
           ).join('');
-          return '<li class="py-2.5 flex items-center justify-between gap-2">' +
-            '<div class="min-w-0">' +
-              '<p class="font-medium truncate">' + esc(nama) + '</p>' +
-              '<p class="text-xs text-slate-500 dark:text-slate-400 truncate"><span class="font-mono">' + esc(d.kode_aset) + '</span>' + (lok ? ' · ' + esc(lok) : '') + '</p>' +
+          return '<li class="py-2.5 flex items-center justify-between gap-2.5">' +
+            '<div class="flex items-center gap-2.5 min-w-0">' +
+              qThumb +
+              '<div class="min-w-0">' +
+                '<p class="font-medium truncate">' + esc(nama) + '</p>' +
+                '<p class="text-xs text-slate-500 dark:text-slate-400 truncate"><span class="font-mono">' + esc(d.kode_aset) + '</span>' + (lok ? ' · ' + esc(lok) : '') + '</p>' +
+              '</div>' +
             '</div>' +
             '<div class="flex items-center gap-1.5 shrink-0">' +
               '<select data-queue-status="' + esc(d.kode_aset) + '" class="input !min-h-[32px] !py-1 !pl-2.5 !pr-7 !w-auto text-xs">' + optsHtml + '</select>' +
@@ -2134,23 +2205,47 @@
 
     listEl.innerHTML = filtered.map((item) => {
       const st = item.status_opname || 'Belum Dicek';
-      const controls = (!isFinished && canEdit())
+      const editable = !isFinished && canEdit();
+      const fotoUrl = getOpnameFoto(item.kode_aset, item.foto_url);
+      const thumbHtml = fotoUrl
+        ? '<button type="button" data-op-preview="' + esc(item.kode_aset) + '" class="relative group shrink-0 rounded-[14px] overflow-hidden cursor-pointer" title="Klik untuk perbesar foto">' +
+            '<img class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px]" src="' + esc(fotoUrl) + '" alt="' + esc(item.nama_aset || '') + '" loading="lazy" />' +
+            '<span class="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity grid place-items-center text-white">' +
+              '<i data-lucide="zoom-in" class="w-4 h-4"></i>' +
+            '</span>' +
+          '</button>'
+        : (editable
+          ? '<button type="button" data-op-photo="' + esc(item.kode_aset) + '" class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px] flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-500/40 transition-colors cursor-pointer" title="Tambah foto barang">' +
+              '<i data-lucide="camera" class="w-5 h-5"></i>' +
+              '<span class="text-[10px] font-semibold leading-none">+ Foto</span>' +
+            '</button>'
+          : '<div class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px] grid place-items-center text-slate-400"><i data-lucide="image" class="w-5 h-5"></i></div>');
+
+      const controls = editable
         ? '<div class="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-slate-200/70 dark:border-white/[0.06]">' +
             '<button type="button" data-op-status="Sesuai" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Sesuai' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Sesuai</button>' +
             '<button type="button" data-op-status="Rusak" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Rusak' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Rusak</button>' +
             '<button type="button" data-op-status="Dipindahkan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Dipindahkan' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Dipindahkan</button>' +
             '<button type="button" data-op-status="Pemusnahan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Pemusnahan' ? 'btn-danger' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Pemusnahan</button>' +
-            '<button type="button" data-op-note="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs ml-auto">Catatan</button>' +
+            '<div class="ml-auto flex items-center gap-1">' +
+              '<button type="button" data-op-photo="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs" title="' + (fotoUrl ? 'Ganti foto barang' : 'Tambah foto barang') + '">' +
+                '<i data-lucide="camera" class="w-3.5 h-3.5"></i><span>' + (fotoUrl ? 'Foto' : '+ Foto') + '</span>' +
+              '</button>' +
+              '<button type="button" data-op-note="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs">Catatan</button>' +
+            '</div>' +
           '</div>'
         : '';
 
       return '<div class="card !p-4">' +
         '<div class="flex items-start justify-between gap-3">' +
-          '<div class="min-w-0">' +
-            '<p class="font-mono text-xs text-slate-500 dark:text-slate-400">' + esc(item.kode_aset) + '</p>' +
-            '<p class="font-semibold truncate">' + esc(item.nama_aset) + '</p>' +
-            '<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lokasi sistem: ' + esc(item.lokasi_sistem || '-') + '</p>' +
-            (item.catatan ? '<p class="text-xs text-amber-600 dark:text-amber-400 mt-1">Catatan: ' + esc(item.catatan) + '</p>' : '') +
+          '<div class="flex items-start gap-3 min-w-0">' +
+            thumbHtml +
+            '<div class="min-w-0">' +
+              '<p class="font-mono text-xs text-slate-500 dark:text-slate-400">' + esc(item.kode_aset) + '</p>' +
+              '<p class="font-semibold truncate">' + esc(item.nama_aset) + '</p>' +
+              '<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lokasi sistem: ' + esc(item.lokasi_sistem || '-') + '</p>' +
+              (item.catatan ? '<p class="text-xs text-amber-600 dark:text-amber-400 mt-1">Catatan: ' + esc(item.catatan) + '</p>' : '') +
+            '</div>' +
           '</div>' +
           '<div class="text-right shrink-0">' +
             opnameStatusBadge(st) +
@@ -2235,9 +2330,11 @@
       : null;
 
     const prevDraft = state.opname.drafts[upper];
+    const masterForNew = !existing ? opnameAssetMap.get(upper) : null;
+    const resolvedNama = existing ? (existing.nama_aset || '') : ((masterForNew && masterForNew.nama_aset) || '(Temuan baru)');
     state.opname.drafts[upper] = {
       kode_aset: realKode,
-      nama_aset: existing ? (existing.nama_aset || '') : '(Temuan baru)',
+      nama_aset: resolvedNama,
       status_opname: statusOpname,
       catatan: cleanCatatan,
       lokasiBaru: extra && extra.lokasiBaru ? extra.lokasiBaru : '',
@@ -2255,8 +2352,9 @@
     } else {
       state.opname.items.unshift({
         kode_aset: realKode,
-        nama_aset: '(Temuan baru)',
-        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : '-',
+        nama_aset: resolvedNama,
+        lokasi_sistem: (extra && extra.lokasiBaru) ? extra.lokasiBaru : ((masterForNew && masterForNew.lokasi) || '-'),
+        foto_url: (masterForNew && masterForNew.foto_url) || '',
         status_opname: statusOpname,
         catatan: cleanCatatan,
         _isNewDraft: true
@@ -2970,6 +3068,16 @@
       renderOpnameDetail();
     });
     $('#opnameItemList').addEventListener('click', (e) => {
+      const prevBtn = e.target.closest('[data-op-preview]');
+      if (prevBtn) {
+        openOpnamePhotoPreview(prevBtn.dataset.opPreview);
+        return;
+      }
+      const photoBtn = e.target.closest('[data-op-photo]');
+      if (photoBtn) {
+        openOpnamePhotoUpload(photoBtn.dataset.opPhoto);
+        return;
+      }
       const stBtn = e.target.closest('[data-op-status]');
       if (stBtn) {
         const kode = stBtn.dataset.kode;
@@ -2999,6 +3107,12 @@
       if (hadPending) renderOpnameDetail();
     };
     $('#btnOpnameMoveClose').addEventListener('click', closeMoveModal);
+    $('#btnImgPreviewClose').addEventListener('click', () => UI.closeModal('imgPreviewModal'));
+    $('#btnImgPreviewReplace').addEventListener('click', () => {
+      const kode = previewPhotoKode;
+      UI.closeModal('imgPreviewModal');
+      if (kode) openOpnamePhotoUpload(kode);
+    });
     $('#btnOpnameMoveCancel').addEventListener('click', closeMoveModal);
     $('#formOpnameMove').addEventListener('submit', (e) => {
       e.preventDefault();
