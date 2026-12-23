@@ -1000,8 +1000,9 @@
             (sel ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : '') +
           '</span>'
         : '';
-      const thumb = a.foto_url
-        ? '<img class="asset-thumb" src="' + esc(a.foto_url) + '" alt="" loading="lazy" />'
+      const fotoSrc = normalizeFotoUrl(a.foto_url || a.foto || a.gambar);
+      const thumb = fotoSrc
+        ? '<img class="asset-thumb" src="' + esc(fotoSrc) + '" alt="" loading="lazy" />'
         : '<div class="asset-thumb grid place-items-center text-slate-400"><i data-lucide="image" class="w-6 h-6"></i></div>';
       const deleted = a.is_deleted ? '<span class="badge badge-danger">Dihapus</span>' : '';
 
@@ -1325,8 +1326,9 @@
 
     const foto = $('#detailFoto');
     const fotoEmpty = $('#detailFotoEmpty');
-    if (a.foto_url) {
-      foto.src = a.foto_url;
+    const detailFotoSrc = normalizeFotoUrl(a.foto_url || a.foto || a.gambar);
+    if (detailFotoSrc) {
+      foto.src = detailFotoSrc;
       foto.classList.remove('hidden');
       fotoEmpty.classList.add('hidden');
     } else {
@@ -2005,19 +2007,24 @@
     } catch (_) {}
   }
 
-  function safeHttpUrl(u) {
+  function normalizeFotoUrl(u) {
     const s = String(u || '').trim();
-    return /^https?:\/\//i.test(s) ? s : '';
+    if (!/^https?:\/\//i.test(s)) return '';
+    const mFile = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (mFile) return 'https://drive.google.com/thumbnail?id=' + mFile[1] + '&sz=w1000';
+    const mOpen = s.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/i);
+    if (mOpen) return 'https://drive.google.com/thumbnail?id=' + mOpen[1] + '&sz=w1000';
+    return s;
   }
 
   let opnameAssetMap = new Map();
   let previewPhotoKode = '';
 
   function getOpnameFoto(kode, directUrl) {
-    const direct = safeHttpUrl(directUrl);
+    const direct = normalizeFotoUrl(directUrl);
     if (direct) return direct;
     const matched = opnameAssetMap.get(String(kode || '').trim().toUpperCase());
-    return matched ? safeHttpUrl(matched.foto_url) : '';
+    return matched ? normalizeFotoUrl(matched.foto_url || matched.foto || matched.gambar) : '';
   }
 
   function openOpnamePhotoUpload(kode) {
@@ -2214,12 +2221,10 @@
               '<i data-lucide="zoom-in" class="w-4 h-4"></i>' +
             '</span>' +
           '</button>'
-        : (editable
-          ? '<button type="button" data-op-photo="' + esc(item.kode_aset) + '" class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px] flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-500/40 transition-colors cursor-pointer" title="Tambah foto barang">' +
-              '<i data-lucide="camera" class="w-5 h-5"></i>' +
-              '<span class="text-[10px] font-semibold leading-none">+ Foto</span>' +
-            '</button>'
-          : '<div class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px] grid place-items-center text-slate-400"><i data-lucide="image" class="w-5 h-5"></i></div>');
+        : '<div class="asset-thumb !w-16 !h-16 sm:!w-[72px] sm:!h-[72px] flex flex-col items-center justify-center gap-1 text-slate-400 text-center px-1" title="Aset ini belum memiliki foto di menu Aset">' +
+            '<i data-lucide="image-off" class="w-4 h-4 opacity-70"></i>' +
+            '<span class="text-[9px] font-medium leading-tight">Belum ada foto</span>' +
+          '</div>';
 
       const controls = editable
         ? '<div class="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-slate-200/70 dark:border-white/[0.06]">' +
@@ -2227,12 +2232,7 @@
             '<button type="button" data-op-status="Rusak" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Rusak' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Rusak</button>' +
             '<button type="button" data-op-status="Dipindahkan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Dipindahkan' ? 'btn-primary' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Dipindahkan</button>' +
             '<button type="button" data-op-status="Pemusnahan" data-kode="' + esc(item.kode_aset) + '" class="' + (st === 'Pemusnahan' ? 'btn-danger' : 'btn-secondary') + ' !min-h-[32px] !px-2.5 text-xs">Pemusnahan</button>' +
-            '<div class="ml-auto flex items-center gap-1">' +
-              '<button type="button" data-op-photo="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs" title="' + (fotoUrl ? 'Ganti foto barang' : 'Tambah foto barang') + '">' +
-                '<i data-lucide="camera" class="w-3.5 h-3.5"></i><span>' + (fotoUrl ? 'Foto' : '+ Foto') + '</span>' +
-              '</button>' +
-              '<button type="button" data-op-note="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs">Catatan</button>' +
-            '</div>' +
+            '<button type="button" data-op-note="' + esc(item.kode_aset) + '" class="btn-ghost !min-h-[32px] !px-2.5 text-xs ml-auto">Catatan</button>' +
           '</div>'
         : '';
 

@@ -15,8 +15,8 @@
   const SIZE_STORAGE_KEY = 'aset_qr_print_cfg';
 
   const PRESETS = {
-    sm: { preset: 'sm', qrMm: 24, cols: 4, rows: 6, cellHeightMm: 44, padMm: 2.5, kodePt: 8.5, namaPt: 6.5, previewPx: 84 },
-    md: { preset: 'md', qrMm: 40, cols: 3, rows: 4, cellHeightMm: 68, padMm: 4, kodePt: 11, namaPt: 8, previewPx: 120 },
+    sm: { preset: 'sm', qrMm: 25, cols: 4, rows: 6, cellHeightMm: 43, padMm: 2, kodePt: 8.5, namaPt: 7, previewPx: 84 },
+    md: { preset: 'md', qrMm: 40, cols: 3, rows: 4, cellHeightMm: 65, padMm: 3.5, kodePt: 10.5, namaPt: 8.5, previewPx: 120 },
     lg: { preset: 'lg', qrMm: 75, cols: 2, rows: 2, cellHeightMm: 134, padMm: 6, kodePt: 15, namaPt: 11, previewPx: 176 }
   };
 
@@ -63,9 +63,9 @@
     const padMm = Math.max(2, Math.round(qrMm * 0.1));
     const textHeightMm = Math.max(11, Math.round(qrMm * 0.25) + 6);
     const cellHeightMm = Math.min(270, Math.round(qrMm + padMm * 2 + textHeightMm));
-    const maxCols = Math.max(1, Math.floor(190 / (qrMm + padMm * 2 + 2)));
+    const maxCols = Math.max(1, Math.floor((194 + 3) / (qrMm + padMm * 2 + 5)));
     const cols = cfg.cols > 0 ? Math.min(cfg.cols, maxCols) : Math.min(4, maxCols);
-    const rows = Math.max(1, Math.floor(274 / cellHeightMm));
+    const rows = Math.max(1, Math.floor((275 + 3) / (cellHeightMm + 3)));
     return {
       preset: 'custom',
       qrMm: qrMm,
@@ -237,9 +237,8 @@
           '<div class="label-kode">' + UI.esc(item.kode_aset) + '</div>' +
           '</div>';
       });
-      while (cells.length < perPage) cells.push('<div class="label-cell" style="border:none"></div>');
-      return '<div class="print-grid">' + cells.join('') + '</div>';
-    }).join('<div style="page-break-after: always"></div>');
+      return '<div class="print-grid label-grid">' + cells.join('') + '</div>';
+    }).join('');
 
     sandbox.remove();
     const area = $('#printArea');

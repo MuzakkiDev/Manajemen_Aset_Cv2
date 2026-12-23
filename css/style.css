@@ -671,38 +671,71 @@ html.dark .skeleton {
 #printArea { display: none; }
 
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
-  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  @page { size: A4 portrait; margin: 8mm; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; }
   #app { display: none !important; }
-  #printArea { display: block !important; background: #fff !important; }
+  #printArea { display: block !important; background: #fff !important; width: 100% !important; }
+  #printArea .print-grid,
   #printArea .label-grid {
-    display: grid;
-    grid-template-columns: repeat(var(--print-cols, 3), 1fr);
-    gap: 5mm;
+    display: grid !important;
+    grid-template-columns: repeat(var(--print-cols, 3), minmax(0, 1fr)) !important;
+    gap: 3mm !important;
     align-content: start;
+    width: 100%;
+  }
+  #printArea .print-grid + .print-grid,
+  #printArea .label-grid + .label-grid {
+    break-before: page;
+    page-break-before: always;
   }
   #printArea .label-cell {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1.5mm;
-    height: var(--label-height, 68mm);
-    padding: var(--label-pad, 4mm);
+    gap: 1.2mm;
+    height: var(--label-height, 65mm);
+    padding: var(--label-pad, 3.5mm);
     border: 0.3mm solid #94a3b8;
     border-radius: 2mm;
     break-inside: avoid;
     page-break-inside: avoid;
     text-align: center;
     color: #000 !important;
+    background: #fff !important;
+    overflow: hidden;
   }
   #printArea .label-cell img,
   #printArea .label-cell canvas {
     width: var(--qr-size, 40mm) !important;
     height: var(--qr-size, 40mm) !important;
+    flex-shrink: 0;
+    object-fit: contain;
   }
-  .label-cell .label-kode { font-family: monospace; font-size: var(--kode-fs, 11pt); font-weight: 700; }
-  .label-cell .label-nama { font-size: var(--nama-fs, 8pt); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #printArea .label-cell .label-nama {
+    flex-shrink: 0;
+    font-size: var(--nama-fs, 8.5pt);
+    line-height: 1.25;
+    color: #1e293b !important;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #printArea .label-cell .label-kode {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: var(--kode-fs, 10.5pt);
+    line-height: 1.2;
+    font-weight: 700;
+    color: #000 !important;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .label-cell {
